@@ -7,7 +7,10 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.widget.RemoteViews;
+import android.widget.Toast;
 
 /** Drei Widgets, die der Startbildschirm einzeln anbietet. */
 public abstract class Widgets extends AppWidgetProvider {
@@ -18,11 +21,50 @@ public abstract class Widgets extends AppWidgetProvider {
     /** Reihenfolge wie Render.DAYS, BAR, BOTH. */
     static final Class<?>[] ALL = {Days.class, Bar.class, Both.class};
 
+    private static final String REFRESH = "io.github.hiaselabs.wetter.REFRESH";
+    private static volatile boolean busy;
+
+    static PendingIntent refreshIntent(Context ctx) {
+        return PendingIntent.getBroadcast(ctx, 1, new Intent(ctx, Days.class).setAction(REFRESH),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Der Knopf im Widget holt das Wetter sofort, ohne auf den Hintergrunddienst zu warten. */
+    @Override
+    public void onReceive(Context context, Intent i) {
+        if (!REFRESH.equals(i.getAction())) { super.onReceive(context, i); return; }
+        if (busy) return;
+        busy = true;
+        Context ctx = context.getApplicationContext();
+        PendingResult result = goAsync();
+        updateAll(ctx);
+        new Thread(() -> {
+            String error = "Aktualisieren ging nicht.";
+            try {
+                long start = System.currentTimeMillis();
+                error = Weather.refresh(ctx, 5);
+                Thread.sleep(Math.max(0, 700 - (System.currentTimeMillis() - start))); // sonst blitzt es nur
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                busy = false;
+                updateAll(ctx);
+                if (error != null) {
+                    String msg = error;
+                    new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show());
+                }
+                result.finish();
+            }
+        }, "widget-refresh").start();
+    }
+
     @Override
     public void onUpdate(Context ctx, AppWidgetManager m, int[] ids) {
         updateAll(ctx);
         WeatherJob.schedule(ctx);
-        if (System.currentTimeMillis() - Weather.fetchedAt(ctx) > 50 * 60_000L) WeatherJob.now(ctx);
+        int every = Config.load(ctx).every;
+        long age = System.currentTimeMillis() - Weather.fetchedAt(ctx);
+        if (Weather.fetchedAt(ctx) == 0 || every > 0 && age > (every + 20) * 60_000L) WeatherJob.now(ctx);
     }
 
     @Override
@@ -45,7 +87,7 @@ public abstract class Widgets extends AppWidgetProvider {
         AppWidgetManager m = AppWidgetManager.getInstance(ctx);
         Config c = Config.load(ctx);
         Forecast f = Weather.cached(ctx, c);
-        String stale = Weather.stale(ctx);
+        String stale = Weather.stale(ctx, c);
         PendingIntent open = PendingIntent.getActivity(ctx, 0, new Intent(ctx, MainActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         for (int style = 0; style < ALL.length; style++) {
@@ -53,7 +95,7 @@ public abstract class Widgets extends AppWidgetProvider {
                 Bundle o = m.getAppWidgetOptions(id);
                 // Hochformat: schmalste Breite, größte Höhe
                 int w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
-                RemoteViews rv = Render.build(ctx, style, f, c, w, h > 0 ? h : style == Render.BOTH ? 180 : 90, stale);
+                RemoteViews rv = Render.build(ctx, style, f, c, w, h > 0 ? h : style == Render.BOTH ? 180 : 90, stale, busy);
                 rv.setOnClickPendingIntent(android.R.id.background, open);
                 m.updateAppWidget(id, rv);
             }

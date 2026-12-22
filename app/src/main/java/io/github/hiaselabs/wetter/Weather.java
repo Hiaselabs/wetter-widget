@@ -31,7 +31,6 @@ import java.util.concurrent.TimeUnit;
 
 /** Holt Standort und Wetter und merkt sich die letzte Antwort. Nicht im UI-Thread aufrufen. */
 final class Weather {
-    static final long STALE_MS = 6 * 3600_000L;
     private static final Object LOCK = new Object();
 
     private static SharedPreferences cache(Context c) {
@@ -52,19 +51,45 @@ final class Weather {
         }
     }
 
-    static String stale(Context ctx) {
+    /** Uhrzeit des letzten Abrufs, wenn mindestens zwei Aktualisierungen ausgefallen sind, sonst null. */
+    static String stale(Context ctx, Config c) {
         long at = fetchedAt(ctx);
-        return at > 0 && System.currentTimeMillis() - at > STALE_MS ? "Stand " + clock(at) : null;
+        return isStale(System.currentTimeMillis() - at, c.every) && at > 0 ? clock(at) : null;
     }
+
+    static boolean isStale(long age, int every) { return age > Math.max(3 * 60, every * 2 + 30) * 60_000L; }
+
+    /** Merkt sich, wann die Aktualisierung von selbst lief, damit man es in der App nachsehen kann. */
+    static void logAuto(Context ctx) {
+        long now = System.currentTimeMillis();
+        StringBuilder b = new StringBuilder();
+        for (long t : autoRuns(ctx)) b.append(t).append(',');
+        cache(ctx).edit().putString("auto", b.append(now).toString()).putLong("autoLast", now).apply();
+    }
+
+    /** Automatische Abrufe der letzten 24 Stunden. */
+    static List<Long> autoRuns(Context ctx) {
+        List<Long> out = new java.util.ArrayList<>();
+        long from = System.currentTimeMillis() - 24 * 3600_000L;
+        for (String s : cache(ctx).getString("auto", "").split(",")) {
+            if (!s.isEmpty() && Long.parseLong(s) > from) out.add(Long.parseLong(s));
+        }
+        return out;
+    }
+
+    static long lastAuto(Context ctx) { return cache(ctx).getLong("autoLast", 0); }
 
     static String clock(long at) {
         return DateTimeFormatter.ofPattern("H:mm", Locale.GERMANY).format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()));
     }
 
     /** @return null wenn alles gut ging, sonst eine Meldung für den Nutzer */
-    static String refresh(Context ctx) {
+    static String refresh(Context ctx) { return refresh(ctx, 15); }
+
+    /** @param wait so viele Sekunden höchstens auf einen frischen Standort warten */
+    static String refresh(Context ctx, int wait) {
         synchronized (LOCK) {
-            if (Config.load(ctx).autoPlace) locate(ctx);
+            if (Config.load(ctx).autoPlace) locate(ctx, wait);
             Config c = Config.load(ctx);
             if (!c.hasPlace) return "Noch kein Ort bekannt.";
             try {
@@ -97,7 +122,7 @@ final class Weather {
     }
 
     @SuppressLint("MissingPermission")
-    private static void locate(Context ctx) {
+    private static void locate(Context ctx, int wait) {
         if (!may(ctx, Manifest.permission.ACCESS_COARSE_LOCATION)) return;
         try {
             LocationManager lm = ctx.getSystemService(LocationManager.class);
@@ -110,7 +135,7 @@ final class Weather {
                     if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
                 } catch (SecurityException ignored) { } // GPS braucht die genaue Freigabe
             }
-            if (best == null || System.currentTimeMillis() - best.getTime() > 30 * 60_000L) {
+            if (wait > 0 && (best == null || System.currentTimeMillis() - best.getTime() > 30 * 60_000L)) {
                 String use = Build.VERSION.SDK_INT >= 31 && providers.contains(LocationManager.FUSED_PROVIDER) ? LocationManager.FUSED_PROVIDER
                         : providers.contains(LocationManager.NETWORK_PROVIDER) ? LocationManager.NETWORK_PROVIDER : null;
                 if (use != null && Build.VERSION.SDK_INT >= 30) {
@@ -118,7 +143,7 @@ final class Weather {
                     CountDownLatch done = new CountDownLatch(1);
                     CancellationSignal stop = new CancellationSignal();
                     lm.getCurrentLocation(use, stop, Runnable::run, l -> { got[0] = l; done.countDown(); });
-                    if (!done.await(15, TimeUnit.SECONDS)) stop.cancel();
+                    if (!done.await(wait, TimeUnit.SECONDS)) stop.cancel();
                     if (got[0] != null) best = got[0];
                 }
             }
@@ -163,8 +188,8 @@ final class Weather {
     private static String get(String url) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         try {
-            c.setConnectTimeout(15000);
-            c.setReadTimeout(20000);
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
             int code = c.getResponseCode();
             if (code != 200) throw new HttpError(code);
             try (InputStream in = c.getInputStream()) {

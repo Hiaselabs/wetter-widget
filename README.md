@@ -24,13 +24,17 @@ Die Bilder zeichnet jeder Bau aus der echten App neu, mit Beispielwetter.
 - **Sonnenbrille:** UV-Index ab 6.
 - **Auto mit ≈ kWh:** geschätzter Solarstrom für den ganzen Tag, ab 10 kWh.
 
+Die große Zahl ist die Temperatur jetzt, die beiden kleinen sind Höchst- und Tiefstwert des Tages. Der kleine Pfeil holt das Wetter sofort neu. Wird er orange und steht „Stand 14:30“ dabei, sind die Daten alt:
+
+<img src="https://raw.githubusercontent.com/Hiaselabs/wetter-widget/vorschau/drei-tage-veraltet.png" width="360">
+
 Alle Schwellen und jedes Symbol lassen sich in der App ändern oder ausschalten, dazu kWh-Anzeige, Tiefsttemperatur, Anlagengröße, Dachneigung, Ausrichtung und Hintergrund. Die Einstellungen gelten für alle drei Widgets.
 
 Der Solarstrom ist eine Schätzung: Einstrahlung auf die Dachfläche × Anlagengröße × 0,8 für Verluste. Schatten kennt sie nicht.
 
 ## Standort und Daten
 
-Das Wetter kommt von [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), für Deutschland aus den Modellen des Deutschen Wetterdienstes. Übertragen wird nur der auf etwa 1 km gerundete Ort. Es gibt kein Konto und keine Statistik.
+Das Wetter kommt von [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), für Deutschland aus den Modellen des Deutschen Wetterdienstes. Die Werte sind berechnet, nicht gemessen, und können deshalb um ein, zwei Grad von anderen Wetter-Apps abweichen. Übertragen wird nur der auf etwa 1 km gerundete Ort. Es gibt kein Konto und keine Statistik.
 
 Mit „Immer zulassen“ wandert das Widget unterwegs mit. Sonst gilt der Ort vom letzten Öffnen der App, oder ein fest gewählter.
 

@@ -127,6 +127,21 @@ public class ForecastTest {
     }
 
     @Test
+    public void jetztLiegtZwischenTiefUndHoch() throws Exception {
+        for (int i = 0; i < 24; i++) set("temperature_2m", i, 23);
+        assertEquals(23, parse(0, 8).days.get(0).hi);
+    }
+
+    @Test
+    public void veraltetErstNachZweiAusfaellen() {
+        long h = 3600_000L;
+        assertFalse(Weather.isStale(2 * h, 60));
+        assertTrue(Weather.isStale(3 * h + 1, 60));
+        assertFalse(Weather.isStale(12 * h, 360));
+        assertTrue(Weather.isStale(13 * h, 360));
+    }
+
+    @Test
     public void adresseIstGerundet() throws Exception {
         c.lat = Config.round(48.51234); c.lon = Config.round(11.98765);
         String u = Weather.url(c, 0, true);

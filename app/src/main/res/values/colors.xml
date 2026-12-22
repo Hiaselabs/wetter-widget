@@ -11,4 +11,5 @@
     <color name="sky">#126B7C</color>
     <color name="launcher">#1668BD</color>
     <color name="on_sky">#FFFFFF</color>
+    <color name="warn">#B85C00</color>
 </resources>
