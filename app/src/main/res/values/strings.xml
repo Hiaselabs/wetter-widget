@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Wetter-Widget</string>
+    <string name="w_days">Drei Tage</string>
+    <string name="w_bar">Leiste</string>
+    <string name="w_both">Leiste und Tage</string>
+    <string name="d_days">Heute, morgen, übermorgen</string>
+    <string name="d_bar">Nur heute, ganz flach</string>
+    <string name="d_both">Heute groß, darunter die nächsten Tage</string>
+    <string name="umbrella">Regenschirm mitnehmen</string>
+    <string name="glasses">Hoher UV-Index</string>
+    <string name="car">Auto laden lohnt sich</string>
+</resources>

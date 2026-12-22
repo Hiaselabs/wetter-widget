@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="card">#FFFFFF</color>
+    <color name="ink">#10233D</color>
+    <color name="soft">#5A6A82</color>
+    <color name="line">#E3EAF3</color>
+    <color name="rain">#1D62C4</color>
+    <color name="page">#EDF2F8</color>
+    <color name="accent">#1D62C4</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="sky">#126B7C</color>
+    <color name="launcher">#1668BD</color>
+    <color name="on_sky">#FFFFFF</color>
+</resources>

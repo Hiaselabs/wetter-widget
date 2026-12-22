@@ -1,0 +1,421 @@
+package io.github.hiaselabs.wetter;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.time.LocalDate;
+import java.util.Locale;
+import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
+
+/** Einstellungen mit Live-Vorschau aller drei Widgets. */
+public final class MainActivity extends Activity {
+    private static final int ASK_PLACE = 1, ASK_ALWAYS = 2;
+    private static final int[] HEIGHTS = {96, 76, 176};
+    private static final int[] TITLES = {R.string.w_days, R.string.w_bar, R.string.w_both};
+
+    private Config c;
+    private LinearLayout page;
+    private final FrameLayout[] previews = new FrameLayout[3];
+    private TextView status, placeText, updateText;
+    private Button always, updateButton;
+    private Updater updater;
+    private String updateUrl;
+    private boolean loading, again;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        c = Config.load(this);
+        updater = new Updater(this, this::onUpdateStatus);
+        updater.register();
+        build();
+        if (c.autoPlace && !c.hasPlace && !Weather.may(this, Manifest.permission.ACCESS_COARSE_LOCATION)) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, ASK_PLACE);
+        }
+        checkUpdate(false);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        showPlace();
+        if (System.currentTimeMillis() - Weather.fetchedAt(this) > 10 * 60_000L) refresh();
+    }
+
+    @Override
+    protected void onDestroy() {
+        updater.unregister();
+        super.onDestroy();
+    }
+
+    // ---------------------------------------------------------------- Aufbau
+
+    private void build() {
+        ScrollView scroll = new ScrollView(this);
+        page = column();
+        page.setPadding(dp(16), dp(20), dp(16), dp(32));
+        scroll.addView(page);
+        scroll.setClipToPadding(false);
+        if (Build.VERSION.SDK_INT >= 30) {
+            scroll.setOnApplyWindowInsetsListener((v, in) -> {
+                android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                v.setPadding(i.left, i.top, i.right, i.bottom);
+                return in;
+            });
+        }
+        setContentView(scroll);
+
+        page.addView(text(getString(R.string.app_name), 28, R.color.ink, true));
+        status = text("", 14, R.color.soft, false);
+        page.addView(status, margin(2, 14));
+
+        LinearLayout sky = column();
+        sky.setBackgroundResource(R.drawable.bg_sky);
+        sky.setPadding(dp(12), dp(14), dp(12), dp(14));
+        for (int i = 0; i < 3; i++) {
+            final int style = i;
+            LinearLayout head = new LinearLayout(this);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            TextView name = text(getString(TITLES[i]), 16, R.color.on_sky, true);
+            head.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+            Button add = new Button(this, null, android.R.attr.borderlessButtonStyle);
+            add.setText("Hinzufügen");
+            add.setAllCaps(false);
+            add.setTextColor(getColor(R.color.on_sky));
+            add.setContentDescription(getString(TITLES[i]) + " zum Startbildschirm hinzufügen");
+            add.setOnClickListener(v -> pin(style));
+            head.addView(add);
+            sky.addView(head);
+            previews[i] = new FrameLayout(this);
+            sky.addView(previews[i], new LinearLayout.LayoutParams(-1, dp(HEIGHTS[i])));
+        }
+        page.addView(sky);
+
+        LinearLayout s = section("Ort");
+        placeText = text("", 15, R.color.ink, false);
+        s.addView(placeText);
+        toggle(s, "Automatisch nach Standort", c.autoPlace, on -> {
+            c.autoPlace = on;
+            save();
+            if (on && !Weather.may(this, Manifest.permission.ACCESS_COARSE_LOCATION)) {
+                requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, ASK_PLACE);
+            } else refresh();
+            showPlace();
+        });
+        always = button("Auch unterwegs automatisch aktualisieren", v -> askAlways());
+        s.addView(always, margin(4, 4));
+        EditText search = new EditText(this);
+        search.setHint("Oder festen Ort suchen");
+        search.setSingleLine();
+        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        search.setOnEditorActionListener((v, a, e) -> { search(v.getText().toString().trim()); return true; });
+        s.addView(search);
+
+        s = section("Anzeigen");
+        toggle(s, "Regenschirm bei Regen", c.umbrella, on -> { c.umbrella = on; save(); });
+        toggle(s, "Sonnenbrille bei hohem UV-Index", c.glasses, on -> { c.glasses = on; save(); });
+        toggle(s, "Auto, wenn sich Laden lohnt", c.car, on -> { c.car = on; save(); });
+        toggle(s, "kWh neben dem Auto", c.kwh, on -> { c.kwh = on; save(); });
+        toggle(s, "Tiefsttemperatur", c.low, on -> { c.low = on; save(); });
+        toggle(s, "Regenzeit und UV-Zahl in der Leiste", c.details, on -> { c.details = on; save(); });
+
+        s = section("Ab wann");
+        slider(s, "Regenschirm ab Regenrisiko", 20, 90, 5, c.rainPct, v -> v + " %", v -> c.rainPct = v, false);
+        slider(s, "Sonnenbrille ab", 3, 10, 1, c.uvMin, v -> "UV " + v, v -> c.uvMin = v, false);
+        slider(s, "Auto ab Tagesertrag", 1, 40, 1, c.carMin, v -> v + " kWh", v -> c.carMin = v, false);
+
+        s = section("Solaranlage");
+        slider(s, "Größe", 2, 60, 1, Math.round(c.kwp * 2), v -> String.format(Locale.GERMANY, v % 2 == 0 ? "%.0f kWp" : "%.1f kWp", v / 2f), v -> c.kwp = v / 2f, false);
+        slider(s, "Dachneigung", 0, 90, 5, c.tilt, v -> v + "°", v -> c.tilt = v, true);
+        int az = 0;
+        for (int i = 0; i < Config.AZIMUTHS.length; i++) if (Config.AZIMUTHS[i] == c.azimuth) az = i;
+        choice(s, "Ausrichtung", Config.AZIMUTH_NAMES, az, i -> { c.azimuth = Config.AZIMUTHS[i]; save(); refresh(); });
+
+        s = section("Aussehen");
+        choice(s, "Hintergrund", new String[]{"Automatisch", "Hell", "Dunkel", "Durchsichtig"}, c.look, i -> { c.look = i; save(); });
+
+        s = section("Update");
+        updateText = text("Version " + updater.version(), 15, R.color.ink, false);
+        s.addView(updateText);
+        updateButton = button("Nach Update suchen", v -> { if (updateUrl != null) updater.installUpdate(updateUrl); else checkUpdate(true); });
+        s.addView(updateButton, margin(8, 0));
+
+        TextView credit = text("Wetterdaten von Open-Meteo.com (CC BY 4.0). Übertragen wird nur der auf etwa 1 km gerundete Ort.", 13, R.color.soft, false);
+        credit.setOnClickListener(v -> open("https://open-meteo.com/"));
+        page.addView(credit, margin(20, 0));
+        showPreviews();
+        showStatus(null);
+    }
+
+    private void showPreviews() {
+        Forecast f = Weather.cached(this, c);
+        if (f == null) f = Forecast.sample(LocalDate.now(), c.kwp);
+        int w = Math.round(getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density) - 56;
+        for (int i = 0; i < 3; i++) {
+            previews[i].removeAllViews();
+            previews[i].addView(Render.build(this, i, f, c, w, HEIGHTS[i], Weather.stale(this)).apply(this, previews[i]));
+        }
+    }
+
+    private void showStatus(String error) {
+        long at = Weather.fetchedAt(this);
+        boolean real = Weather.cached(this, c) != null;
+        status.setText(loading ? "Wetter wird geladen …" : error != null ? error + (real ? " Stand " + Weather.clock(at) + "." : " Vorschau zeigt Beispielwetter.")
+                : real ? "Stand " + Weather.clock(at) : "Vorschau mit Beispielwetter");
+    }
+
+    private void showPlace() {
+        Config now = Config.load(this);
+        String name = now.placeName.isEmpty() ? String.format(Locale.GERMANY, "%.2f / %.2f", now.lat, now.lon) : now.placeName;
+        placeText.setText(now.hasPlace ? name : "Noch kein Ort bekannt");
+        boolean coarse = Weather.may(this, Manifest.permission.ACCESS_COARSE_LOCATION);
+        boolean back = Build.VERSION.SDK_INT < 29 || Weather.may(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION);
+        always.setVisibility(now.autoPlace && coarse && !back ? View.VISIBLE : View.GONE);
+    }
+
+    // ---------------------------------------------------------------- Aktionen
+
+    private void save() {
+        c.save(this);
+        showPreviews();
+        Widgets.updateAll(this);
+    }
+
+    private void refresh() {
+        if (loading) { again = true; return; }
+        loading = true;
+        showStatus(null);
+        new Thread(() -> {
+            String error = Weather.refresh(getApplicationContext());
+            Widgets.updateAll(getApplicationContext());
+            runOnUiThread(() -> {
+                loading = false;
+                if (isDestroyed()) return;
+                Config n = Config.load(this);
+                c.hasPlace = n.hasPlace; c.lat = n.lat; c.lon = n.lon; c.placeName = n.placeName;
+                showPreviews();
+                showPlace();
+                showStatus(error);
+                if (again) { again = false; refresh(); }
+            });
+        }, "refresh").start();
+    }
+
+    private void pin(int style) {
+        AppWidgetManager m = AppWidgetManager.getInstance(this);
+        if (!m.isRequestPinAppWidgetSupported() || !m.requestPinAppWidget(new ComponentName(this, Widgets.ALL[style]), null, null)) {
+            message("Dein Startbildschirm kann das nicht direkt. Halte ihn gedrückt, tippe auf „Widgets“ und such „" + getString(R.string.app_name) + "“.");
+        }
+    }
+
+    private void askAlways() {
+        new AlertDialog.Builder(this)
+                .setMessage("Damit das Widget unterwegs den neuen Ort kennt, ohne dass du die App öffnest, wähle gleich „Immer zulassen“. Ohne das gilt der Ort vom letzten Öffnen.")
+                .setPositiveButton("Weiter", (d, w) -> requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, ASK_ALWAYS))
+                .setNegativeButton("Nicht jetzt", null).show();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        showPlace();
+        if (Weather.may(this, Manifest.permission.ACCESS_COARSE_LOCATION)) refresh();
+        else if (code == ASK_PLACE && results.length > 0 && !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+            message("Ohne Standortfreigabe geht’s auch: Such einfach einen festen Ort. Die Freigabe findest du sonst in den Android-Einstellungen der App.");
+        }
+    }
+
+    private void search(String q) {
+        if (q.length() < 2) return;
+        new Thread(() -> {
+            try {
+                JSONArray r = Weather.search(q);
+                String[] names = new String[r.length()];
+                for (int i = 0; i < names.length; i++) {
+                    JSONObject o = r.getJSONObject(i);
+                    names[i] = o.getString("name") + (o.optString("admin1").isEmpty() ? "" : ", " + o.optString("admin1")) + (o.optString("country").isEmpty() ? "" : ", " + o.optString("country"));
+                }
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    if (names.length == 0) { message("Nichts gefunden zu „" + q + "“."); return; }
+                    new AlertDialog.Builder(this).setTitle("Welcher Ort?").setItems(names, (d, i) -> {
+                        JSONObject o = r.optJSONObject(i);
+                        c.autoPlace = false;
+                        c.save(this);
+                        Config.savePlace(this, o.optDouble("latitude"), o.optDouble("longitude"), o.optString("name"));
+                        c = Config.load(this);
+                        build();
+                        showPlace();
+                        refresh();
+                    }).show();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> { if (!isDestroyed()) message("Die Ortssuche hat keine Verbindung."); });
+            }
+        }, "search").start();
+    }
+
+    // ---------------------------------------------------------------- Update
+
+    private void checkUpdate(boolean manual) {
+        if (manual) updateText.setText("Suche nach Update …");
+        updater.check((version, url, msg) -> {
+            if (isDestroyed()) return;
+            updateUrl = url;
+            if (manual || version != null) updateText.setText(msg);
+            updateButton.setText(url != null ? "Jetzt aktualisieren" : "Nach Update suchen");
+            if (!manual && url != null) {
+                new AlertDialog.Builder(this).setTitle("Update verfügbar").setMessage(msg)
+                        .setPositiveButton("Jetzt aktualisieren", (d, w) -> updater.installUpdate(url))
+                        .setNegativeButton("Später", null).show();
+            }
+        });
+    }
+
+    private void onUpdateStatus(String state, String msg) {
+        if (isDestroyed()) return;
+        updateText.setText(msg);
+        updateButton.setEnabled(!state.equals("progress"));
+        if (state.equals("error") || state.equals("permission")) message(msg);
+    }
+
+    // ---------------------------------------------------------------- Bausteine
+
+    interface OnToggle { void set(boolean on); }
+
+    private LinearLayout section(String title) {
+        page.addView(text(title, 18, R.color.ink, true), margin(24, 8));
+        LinearLayout box = column();
+        box.setBackgroundResource(R.drawable.bg_card);
+        box.setPadding(dp(16), dp(12), dp(16), dp(12));
+        page.addView(box);
+        return box;
+    }
+
+    private void toggle(LinearLayout to, String label, boolean on, OnToggle l) {
+        Switch s = new Switch(this);
+        s.setText(label);
+        s.setTextSize(16);
+        s.setTextColor(getColor(R.color.ink));
+        s.setChecked(on);
+        s.setMinHeight(dp(48));
+        s.setOnCheckedChangeListener((v, x) -> l.set(x));
+        to.addView(s, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void slider(LinearLayout to, String label, int min, int max, int step, int value, IntFunction<String> format, IntConsumer set, boolean fetch) {
+        LinearLayout row = new LinearLayout(this);
+        row.addView(text(label, 16, R.color.ink, false), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView out = text(format.apply(value), 16, R.color.ink, true);
+        row.addView(out);
+        to.addView(row, margin(8, 0));
+        SeekBar bar = new SeekBar(this);
+        bar.setContentDescription(label);
+        bar.setMax((max - min) / step);
+        bar.setProgress((value - min) / step);
+        bar.setMinimumHeight(dp(44));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            boolean dragging;
+
+            @Override
+            public void onProgressChanged(SeekBar b, int p, boolean user) {
+                if (!user) return;
+                int v = min + p * step;
+                set.accept(v);
+                out.setText(format.apply(v));
+                showPreviews();
+                if (!dragging) finish();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar b) { dragging = true; }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar b) { dragging = false; finish(); }
+
+            private void finish() {
+                save();
+                if (fetch) refresh();
+            }
+        });
+        to.addView(bar, new LinearLayout.LayoutParams(-1, dp(44)));
+    }
+
+    private void choice(LinearLayout to, String label, String[] names, int selected, IntConsumer set) {
+        Button b = button(label + ": " + names[selected], null);
+        int[] now = {selected};
+        b.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(label).setSingleChoiceItems(names, now[0], (d, i) -> {
+            now[0] = i;
+            b.setText(label + ": " + names[i]);
+            set.accept(i);
+            d.dismiss();
+        }).show());
+        to.addView(b, margin(6, 2));
+    }
+
+    private Button button(String label, View.OnClickListener l) {
+        Button b = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(16);
+        b.setTextColor(getColor(R.color.on_accent));
+        b.setBackgroundResource(R.drawable.bg_button);
+        b.setMinHeight(dp(48));
+        b.setPadding(dp(16), 0, dp(16), 0);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private TextView text(String s, int sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(getColor(color));
+        if (bold) t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 0));
+        return t;
+    }
+
+    private LinearLayout column() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+
+    private LinearLayout.LayoutParams margin(int top, int bottom) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.setMargins(0, dp(top), 0, dp(bottom));
+        return p;
+    }
+
+    private void message(String s) {
+        new AlertDialog.Builder(this).setMessage(s).setPositiveButton("OK", null).show();
+    }
+
+    private void open(String url) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }
+    }
+
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+}

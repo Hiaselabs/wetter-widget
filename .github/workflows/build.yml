@@ -1,0 +1,126 @@
+name: Build
+
+# Einmalig nötig: Repository-Secret ANDROID_KEYSTORE_PASSWORD (langes Zufallspasswort)
+# unter Settings → Secrets and variables → Actions. Beim ersten Lauf wird damit ein neuer
+# Signaturschlüssel erzeugt, verschlüsselt im Branch "android-signing" abgelegt und danach
+# bei jedem Build wiederverwendet. Ohne Secret laufen nur die Tests.
+
+on:
+  push:
+    branches-ignore: [android-signing, vorschau]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: wetter-widget-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Gradle-Zwischenspeicher
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Signaturschlüssel bereitstellen
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "::warning title=Secret fehlt::Lege unter Settings → Secrets and variables → Actions das Repository-Secret ANDROID_KEYSTORE_PASSWORD an (langes Zufallspasswort) und starte den Lauf neu. Bis dahin nur Tests, keine APK."
+            exit 0
+          fi
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then exit 0; fi
+          echo "SIGNED=1" >> "$GITHUB_ENV"
+          KS="$RUNNER_TEMP/release.p12"
+          if git fetch --depth=1 origin android-signing 2>/dev/null; then
+            git show FETCH_HEAD:release.p12.enc > "$RUNNER_TEMP/release.p12.enc"
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 1000000 -in "$RUNNER_TEMP/release.p12.enc" -out "$KS" -pass env:ANDROID_KEYSTORE_PASSWORD \
+              || { echo "::error::Der Signaturschlüssel ließ sich nicht entschlüsseln. Stimmt ANDROID_KEYSTORE_PASSWORD noch?"; exit 1; }
+            echo "Vorhandener Signaturschlüssel wird verwendet."
+          else
+            echo "Erster Lauf: neuer Signaturschlüssel wird erzeugt."
+            keytool -genkeypair -keystore "$KS" -storetype PKCS12 -alias wetterwidget \
+              -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEYSTORE_PASSWORD \
+              -keyalg RSA -keysize 4096 -validity 20000 -dname "CN=WetterWidget, O=Hiaselabs, C=DE"
+            WT="$RUNNER_TEMP/signing"
+            git init -q "$WT"
+            openssl enc -aes-256-cbc -pbkdf2 -iter 1000000 -salt -in "$KS" -out "$WT/release.p12.enc" -pass env:ANDROID_KEYSTORE_PASSWORD
+            printf '%s\n' "Verschlüsselter Android-Signaturschlüssel (AES-256, Passwort nur im Repository-Secret)." "Nicht löschen: Ohne ihn lassen sich Updates nicht über die installierte App installieren." > "$WT/README.md"
+            git -C "$WT" add -A
+            git -C "$WT" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Android-Signaturschlüssel (verschlüsselt)"
+            git -C "$WT" push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/android-signing
+          fi
+          echo "ANDROID_KEYSTORE_FILE=$KS" >> "$GITHUB_ENV"
+
+      - name: Tests und APK bauen
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        # bei vorübergehenden Serverfehlern (z. B. 429) einmal neu versuchen
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleRelease || (sleep 60 && ./gradlew testDebugUnitTest assembleRelease)
+          cp app/build/outputs/apk/release/app-release*.apk WetterWidget.apk
+          rm -f "${ANDROID_KEYSTORE_FILE:-/nix}"
+
+      # Echte Bilder der Widgets für die README, bei jedem Bau neu
+      - name: Bilder in den Zweig "vorschau" legen
+        if: always() && github.ref == 'refs/heads/main' && hashFiles('app/build/bilder/*.png') != ''
+        run: |
+          cd app/build/bilder
+          git init -q .
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Bilder aus ${GITHUB_SHA::7}"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/vorschau
+
+      - name: APK prüfen, Fingerabdruck und Prüfsumme
+        if: env.SIGNED == '1'
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$BT/apksigner" verify --verbose WetterWidget.apk
+          "$BT/aapt2" dump badging WetterWidget.apk | head -1
+          sha256sum WetterWidget.apk > WetterWidget.apk.sha256
+          {
+            echo "### Signatur"
+            echo '```'
+            "$BT/apksigner" verify --print-certs WetterWidget.apk | grep -E "DN|SHA-256"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Herkunftsnachweis
+        if: env.SIGNED == '1'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: WetterWidget.apk
+
+      - name: Release mit Versionsnummer veröffentlichen (danach fragt die App)
+        if: env.SIGNED == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="1.0.${{ github.run_number }}"
+          NOTES="Automatisch gebaut aus ${GITHUB_SHA::7}. WetterWidget.apk aufs Handy laden und öffnen. Danach kommen Updates über den Knopf in der App, die Einstellungen bleiben erhalten."
+          if gh release view "v$V" >/dev/null 2>&1; then
+            gh release upload "v$V" WetterWidget.apk WetterWidget.apk.sha256 --clobber
+          else
+            gh release create "v$V" WetterWidget.apk WetterWidget.apk.sha256 --target "$GITHUB_SHA" \
+              --title "Wetter-Widget $V" --notes "$NOTES" --latest
+          fi
