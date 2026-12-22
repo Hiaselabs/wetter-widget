@@ -81,7 +81,7 @@ final class Render {
         rv.setTextViewText(R.id.lo, d.lo + "°");
         float px = ctx.getResources().getDisplayMetrics().density;
         rv.setViewPadding(R.id.bar, Math.round(18 * px), 0, Math.round((c.refresh ? 27 : 18) * px), 0);
-        boolean room = tips < 2 || tips == 2 && widthDp >= 350;
+        boolean room = tips < 2 || tips == 2 && widthDp >= (f.now > -10 ? 325 : 350);
         show(rv, R.id.hilo, room && stale == null);
         show(rv, R.id.lo, c.low);
         show(rv, R.id.stale, room && stale != null);
