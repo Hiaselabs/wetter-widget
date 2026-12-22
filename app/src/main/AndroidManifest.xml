@@ -6,6 +6,8 @@
     <!-- Ungefährer Standort genügt fürs Wetter. „Immer“ nur, damit das Widget unterwegs mitwandert. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- Fragt auf Wunsch, ob die App ohne Akku-Einschränkung aktualisieren darf -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Nur für Updates aus der App -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 

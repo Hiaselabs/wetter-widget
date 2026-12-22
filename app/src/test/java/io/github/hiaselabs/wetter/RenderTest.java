@@ -51,6 +51,14 @@ public class RenderTest {
         return f;
     }
 
+    /** Kalt und trotzdem Regen und Sonne: die breiteste Leiste. */
+    static Forecast kalt() {
+        Forecast f = new Forecast();
+        f.now = -10; f.hour = 8; f.icon = "part";
+        for (int i = 0; i < 3; i++) f.days.add(Forecast.day(D.plusDays(i), "part", -10, -12, 15, 1, 88));
+        return f;
+    }
+
     static Forecast alles() {
         Forecast f = new Forecast();
         f.now = -10; f.hour = 8; f.icon = "storm";
@@ -58,15 +66,20 @@ public class RenderTest {
         return f;
     }
 
-    Bitmap draw(Context ctx, int style, Forecast f, io.github.hiaselabs.wetter.Config c, int w, int h, String stale) {
+    Bitmap draw(Context ctx, int style, Forecast f, io.github.hiaselabs.wetter.Config c, int w, int h, String stale) { return draw(ctx, style, f, c, w, h, stale, false); }
+
+    Bitmap draw(Context ctx, int style, Forecast f, io.github.hiaselabs.wetter.Config c, int w, int h, String stale, boolean busy) {
         FrameLayout parent = new FrameLayout(ctx);
-        View v = Render.build(ctx, style, f, c, w, h, stale).apply(ctx, parent);
+        View v = Render.build(ctx, style, f, c, w, h, stale, busy).apply(ctx, parent);
         parent.addView(v, new FrameLayout.LayoutParams(-1, -1));
         float d = ctx.getResources().getDisplayMetrics().density;
         int pw = Math.round(w * d), ph = Math.round(h * d);
         parent.measure(View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY));
         parent.layout(0, 0, pw, ph);
         check(parent, style + " " + w + "x" + h);
+        View icon = parent.findViewById(busy ? R.id.refresh_busy : R.id.refresh_icon);
+        if (f != null && c.refresh) free(parent, parent, icon, style + " " + w + "x" + h);
+        else assertNull(icon);
         Bitmap b = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888);
         parent.draw(new Canvas(b));
         return b;
@@ -89,6 +102,19 @@ public class RenderTest {
         }
     }
 
+    /** Nichts liegt unter dem Aktualisieren-Knopf. */
+    static void free(ViewGroup root, ViewGroup g, View icon, String where) {
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View v = g.getChildAt(i);
+            if (v.getVisibility() != View.VISIBLE || v == icon) continue;
+            if (v instanceof ViewGroup) { free(root, (ViewGroup) v, icon, where); continue; }
+            android.graphics.Rect a = new android.graphics.Rect(0, 0, icon.getWidth(), icon.getHeight()), b = new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight());
+            root.offsetDescendantRectToMyCoords(icon, a);
+            root.offsetDescendantRectToMyCoords(v, b);
+            assertFalse(where + ": Knopf " + a + " liegt über " + (v instanceof TextView ? ((TextView) v).getText() : v.getClass().getSimpleName()) + " " + b, android.graphics.Rect.intersects(a, b));
+        }
+    }
+
     static void save(Bitmap b, String name) throws Exception {
         File dir = new File("build/bilder");
         dir.mkdirs();
@@ -108,6 +134,8 @@ public class RenderTest {
             c.look = io.github.hiaselabs.wetter.Config.CLEAR;
             save(draw(ctx, s, Forecast.sample(D, 6), c, 360, H[s], null), FILES[s] + "-durchsichtig");
             c.look = 0;
+            save(draw(ctx, s, Forecast.sample(D, 6), c, 360, H[s], "14:30"), FILES[s] + "-veraltet");
+            draw(ctx, s, sommer(), c, 360, H[s], null, true);
         }
         save(draw(ctx, 0, Forecast.sample(D, 6), c, 360, 62, null), "drei-tage-niedrig");
         save(draw(ctx, 2, sommer(), c, 360, 130, null), "leiste-und-tage-niedrig");
@@ -117,10 +145,13 @@ public class RenderTest {
     public void nichtsAbgeschnitten() {
         Context ctx = RuntimeEnvironment.getApplication();
         var c = new io.github.hiaselabs.wetter.Config();
-        Forecast[] all = {Forecast.sample(D, 6), sommer(), winter(), alles()};
+        Forecast[] all = {Forecast.sample(D, 6), sommer(), winter(), kalt(), alles()};
         int[][] heights = {{56, 62, 84, 96, 140}, {56, 76, 110}, {60, 118, 130, 170, 176, 240}};
         for (int s = 0; s < 3; s++) for (Forecast f : all) for (int w : new int[]{330, 360, 420}) for (int h : heights[s])
-            for (String stale : new String[]{null, "Stand 14:30"}) draw(ctx, s, f, c, w, h, stale);
+            for (String stale : new String[]{null, "14:30"}) for (boolean knopf : new boolean[]{true, false}) {
+                c.refresh = knopf;
+                draw(ctx, s, f, c, w, h, stale);
+            }
         for (int s = 0; s < 3; s++) draw(ctx, s, null, c, 330, 76, null);
     }
 

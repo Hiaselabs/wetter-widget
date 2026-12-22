@@ -7,13 +7,16 @@ import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
 
-/** Holt stündlich neues Wetter, sobald Netz da ist. Läuft nur, solange ein Widget liegt. */
+/** Holt im eingestellten Abstand neues Wetter, sobald Netz da ist. Läuft nur, solange ein Widget liegt. */
 public final class WeatherJob extends JobService {
-    private static final int HOURLY = 1, ONCE = 2;
+    private static final int REGULAR = 1, ONCE = 2;
 
     static void schedule(Context ctx) {
         JobScheduler s = ctx.getSystemService(JobScheduler.class);
-        if (s.getPendingJob(HOURLY) == null) s.schedule(job(ctx, HOURLY).setPeriodic(60 * 60_000L).build());
+        long every = Config.load(ctx).every * 60_000L;
+        JobInfo old = s.getPendingJob(REGULAR);
+        if (every == 0 || !Widgets.any(ctx)) s.cancel(REGULAR);
+        else if (old == null || old.getIntervalMillis() != every) s.schedule(job(ctx, REGULAR).setPeriodic(every).build());
     }
 
     static void now(Context ctx) {
@@ -32,6 +35,7 @@ public final class WeatherJob extends JobService {
     public boolean onStartJob(JobParameters p) {
         new Thread(() -> {
             String error = Weather.refresh(this);
+            if (error == null) Weather.logAuto(this);
             Widgets.updateAll(this);
             jobFinished(p, error != null && Config.load(this).hasPlace && p.getJobId() == ONCE);
         }, "weather").start();

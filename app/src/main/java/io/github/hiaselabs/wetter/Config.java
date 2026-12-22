@@ -10,7 +10,9 @@ final class Config {
     static final int[] AZIMUTHS = {0, -45, 45, -90, 90, 999};
     static final String[] AZIMUTH_NAMES = {"Süd", "Südost", "Südwest", "Ost", "West", "Ost/West"};
 
-    boolean umbrella = true, glasses = true, car = true, kwh = true, low = true, details = true;
+    boolean umbrella = true, glasses = true, car = true, kwh = true, low = true, details = true, refresh = true;
+    /** Minuten zwischen zwei automatischen Abrufen, 0 = nie. */
+    int every = 60;
     int rainPct = 50, uvMin = 6, carMin = 10, tilt = 30, azimuth = 0, look = AUTO;
     float kwp = 6f;
     boolean autoPlace = true;
@@ -32,6 +34,8 @@ final class Config {
         c.kwh = p.getBoolean("kwh", c.kwh);
         c.low = p.getBoolean("low", c.low);
         c.details = p.getBoolean("details", c.details);
+        c.refresh = p.getBoolean("refresh", c.refresh);
+        c.every = p.getInt("every", c.every);
         c.rainPct = p.getInt("rainPct", c.rainPct);
         c.uvMin = p.getInt("uvMin", c.uvMin);
         c.carMin = p.getInt("carMin", c.carMin);
@@ -51,6 +55,7 @@ final class Config {
         prefs(ctx).edit()
                 .putBoolean("umbrella", umbrella).putBoolean("glasses", glasses).putBoolean("car", car)
                 .putBoolean("kwh", kwh).putBoolean("low", low).putBoolean("details", details)
+                .putBoolean("refresh", refresh).putInt("every", every)
                 .putInt("rainPct", rainPct).putInt("uvMin", uvMin).putInt("carMin", carMin)
                 .putInt("tilt", tilt).putInt("azimuth", azimuth).putInt("look", look).putFloat("kwp", kwp)
                 .putBoolean("autoPlace", autoPlace).apply();

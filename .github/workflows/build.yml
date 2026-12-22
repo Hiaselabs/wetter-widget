@@ -83,7 +83,7 @@ jobs:
 
       # Echte Bilder der Widgets für die README, bei jedem Bau neu
       - name: Bilder in den Zweig "vorschau" legen
-        if: always() && github.ref == 'refs/heads/main' && hashFiles('app/build/bilder/*.png') != ''
+        if: always() && (github.ref == 'refs/heads/main' || startsWith(github.ref_name, 'app-')) && hashFiles('app/build/bilder/*.png') != ''
         run: |
           cd app/build/bilder
           git init -q .

@@ -1,6 +1,7 @@
 package io.github.hiaselabs.wetter;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.appwidget.AppWidgetManager;
@@ -9,6 +10,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -39,8 +42,10 @@ public final class MainActivity extends Activity {
     private Config c;
     private LinearLayout page;
     private final FrameLayout[] previews = new FrameLayout[3];
-    private TextView status, placeText, updateText;
-    private Button always, updateButton;
+    private TextView status, placeText, updateText, versionText, autoText;
+    private Button updateButton;
+    private Switch always, battery;
+    private LinearLayout updateBox;
     private Updater updater;
     private String updateUrl;
     private boolean loading, again;
@@ -62,6 +67,8 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         showPlace();
+        showAuto();
+        WeatherJob.schedule(this);
         if (System.currentTimeMillis() - Weather.fetchedAt(this) > 10 * 60_000L) refresh();
     }
 
@@ -91,7 +98,26 @@ public final class MainActivity extends Activity {
 
         page.addView(text(getString(R.string.app_name), 28, R.color.ink, true));
         status = text("", 14, R.color.soft, false);
-        page.addView(status, margin(2, 14));
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
+        Button now = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        now.setText("Aktualisieren");
+        now.setAllCaps(false);
+        now.setTextColor(getColor(R.color.accent));
+        now.setOnClickListener(v -> refresh());
+        line.addView(now);
+        page.addView(line, margin(0, 6));
+
+        updateBox = column();
+        updateBox.setBackgroundResource(R.drawable.bg_card);
+        updateBox.setPadding(dp(16), dp(14), dp(16), dp(14));
+        updateBox.setVisibility(View.GONE);
+        updateText = text("", 15, R.color.ink, false);
+        updateBox.addView(updateText);
+        updateButton = button("Jetzt aktualisieren", v -> { if (updateUrl != null) updater.installUpdate(updateUrl); });
+        updateBox.addView(updateButton, margin(8, 0));
+        page.addView(updateBox, margin(0, 14));
 
         LinearLayout sky = column();
         sky.setBackgroundResource(R.drawable.bg_sky);
@@ -126,14 +152,24 @@ public final class MainActivity extends Activity {
             } else refresh();
             showPlace();
         });
-        always = button("Auch unterwegs automatisch aktualisieren", v -> askAlways());
-        s.addView(always, margin(4, 4));
+        always = grant(s, "Ort auch im Hintergrund erkennen", v -> askAlways());
         EditText search = new EditText(this);
         search.setHint("Oder festen Ort suchen");
         search.setSingleLine();
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         search.setOnEditorActionListener((v, a, e) -> { search(v.getText().toString().trim()); return true; });
         s.addView(search);
+
+        s = section("Aktualisieren");
+        String[] names = {"alle 30 Minuten", "jede Stunde", "alle 2 Stunden", "alle 3 Stunden", "alle 6 Stunden", "nur per Knopf"};
+        int[] minutes = {30, 60, 120, 180, 360, 0};
+        int at = 1;
+        for (int i = 0; i < minutes.length; i++) if (minutes[i] == c.every) at = i;
+        choice(s, "Automatisch", names, at, i -> { c.every = minutes[i]; save(); WeatherJob.schedule(this); showAuto(); });
+        toggle(s, "Knopf zum Aktualisieren im Widget", c.refresh, on -> { c.refresh = on; save(); });
+        battery = grant(s, "Ohne Akku-Einschränkung", v -> askBattery());
+        autoText = text("", 14, R.color.soft, false);
+        s.addView(autoText, margin(4, 4));
 
         s = section("Anzeigen");
         toggle(s, "Regenschirm bei Regen", c.umbrella, on -> { c.umbrella = on; save(); });
@@ -158,15 +194,16 @@ public final class MainActivity extends Activity {
         s = section("Aussehen");
         choice(s, "Hintergrund", new String[]{"Automatisch", "Hell", "Dunkel", "Durchsichtig"}, c.look, i -> { c.look = i; save(); });
 
-        s = section("Update");
-        updateText = text("Version " + updater.version(), 15, R.color.ink, false);
-        s.addView(updateText);
-        updateButton = button("Nach Update suchen", v -> { if (updateUrl != null) updater.installUpdate(updateUrl); else checkUpdate(true); });
-        s.addView(updateButton, margin(8, 0));
-
-        TextView credit = text("Wetterdaten von Open-Meteo.com (CC BY 4.0). Übertragen wird nur der auf etwa 1 km gerundete Ort.", 13, R.color.soft, false);
+        TextView credit = text("Quelle: Open-Meteo.com (CC BY 4.0), in Deutschland mit dem Wettermodell ICON des Deutschen Wetterdienstes. Alle Werte sind berechnet, nicht gemessen. Übertragen wird nur der auf etwa 1 km gerundete Ort.", 13, R.color.soft, false);
         credit.setOnClickListener(v -> open("https://open-meteo.com/"));
         page.addView(credit, margin(20, 0));
+        versionText = text("Version " + updater.version(), 13, R.color.soft, false);
+        versionText.setGravity(Gravity.CENTER_VERTICAL);
+        versionText.setMinHeight(dp(48));
+        versionText.setOnClickListener(v -> checkUpdate(true));
+        page.addView(versionText);
+        showAuto();
+        showUpdate();
         showPreviews();
         showStatus(null);
     }
@@ -177,7 +214,7 @@ public final class MainActivity extends Activity {
         int w = Math.round(getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density) - 56;
         for (int i = 0; i < 3; i++) {
             previews[i].removeAllViews();
-            previews[i].addView(Render.build(this, i, f, c, w, HEIGHTS[i], Weather.stale(this)).apply(this, previews[i]));
+            previews[i].addView(Render.build(this, i, f, c, w, HEIGHTS[i], Weather.stale(this, c), false).apply(this, previews[i]));
         }
     }
 
@@ -194,10 +231,37 @@ public final class MainActivity extends Activity {
         placeText.setText(now.hasPlace ? name : "Noch kein Ort bekannt");
         boolean coarse = Weather.may(this, Manifest.permission.ACCESS_COARSE_LOCATION);
         boolean back = Build.VERSION.SDK_INT < 29 || Weather.may(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION);
-        always.setVisibility(now.autoPlace && coarse && !back ? View.VISIBLE : View.GONE);
+        always.setVisibility(now.autoPlace && coarse && Build.VERSION.SDK_INT >= 29 ? View.VISIBLE : View.GONE);
+        always.setChecked(back);
+    }
+
+    /** Zeigt nach, ob das automatische Aktualisieren auf diesem Handy wirklich läuft. */
+    private void showAuto() {
+        battery.setChecked(getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()));
+        long last = Weather.lastAuto(this);
+        int n = Weather.autoRuns(this).size();
+        autoText.setText(!Widgets.any(this) ? "Läuft, sobald ein Widget auf dem Startbildschirm liegt."
+                : c.every == 0 ? "Automatik ist aus."
+                : last == 0 ? "Noch nicht von selbst gelaufen."
+                : "Zuletzt von selbst um " + Weather.clock(last) + " Uhr, in den letzten 24 Stunden " + n + "-mal.");
     }
 
     // ---------------------------------------------------------------- Aktionen
+
+    @SuppressLint("BatteryLife") // nicht im Play Store, und nur auf ausdrücklichen Wunsch
+    private void askBattery() {
+        boolean free = getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
+        try {
+            startActivity(free ? new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    : new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            appSettings();
+        }
+    }
+
+    private void appSettings() {
+        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+    }
 
     private void save() {
         c.save(this);
@@ -233,6 +297,7 @@ public final class MainActivity extends Activity {
     }
 
     private void askAlways() {
+        if (Weather.may(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION)) { appSettings(); return; }
         new AlertDialog.Builder(this)
                 .setMessage("Damit das Widget unterwegs den neuen Ort kennt, ohne dass du die App öffnest, wähle gleich „Immer zulassen“. Ohne das gilt der Ort vom letzten Öffnen.")
                 .setPositiveButton("Weiter", (d, w) -> requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, ASK_ALWAYS))
@@ -280,19 +345,26 @@ public final class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- Update
 
+    private String updateMsg = "";
+
     private void checkUpdate(boolean manual) {
-        if (manual) updateText.setText("Suche nach Update …");
+        if (manual) versionText.setText("Suche nach Update …");
         updater.check((version, url, msg) -> {
             if (isDestroyed()) return;
-            updateUrl = url;
-            if (manual || version != null) updateText.setText(msg);
-            updateButton.setText(url != null ? "Jetzt aktualisieren" : "Nach Update suchen");
-            if (!manual && url != null) {
-                new AlertDialog.Builder(this).setTitle("Update verfügbar").setMessage(msg)
-                        .setPositiveButton("Jetzt aktualisieren", (d, w) -> updater.installUpdate(url))
-                        .setNegativeButton("Später", null).show();
-            }
+            updateUrl = version == null ? null : url;
+            updateMsg = msg;
+            showUpdate();
         });
+    }
+
+    /** Groß nur, wenn es etwas zu tun gibt. Sonst eine kleine Zeile ganz unten. */
+    private void showUpdate() {
+        String mine = updater.version();
+        updateBox.setVisibility(updateUrl != null ? View.VISIBLE : View.GONE);
+        updateText.setText(updateMsg);
+        versionText.setText(updateMsg.isEmpty() ? "Version " + mine
+                : updateMsg.startsWith("Du hast die neueste") ? "App ist aktuell (" + mine + ")"
+                : updateUrl != null ? "Version " + mine : "Version " + mine + ". " + updateMsg);
     }
 
     private void onUpdateStatus(String state, String msg) {
@@ -324,6 +396,18 @@ public final class MainActivity extends Activity {
         s.setMinHeight(dp(48));
         s.setOnCheckedChangeListener((v, x) -> l.set(x));
         to.addView(s, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** Schalter für etwas, das Android verwaltet: Er zeigt den Stand, tippen öffnet die Android-Abfrage. */
+    private Switch grant(LinearLayout to, String label, View.OnClickListener ask) {
+        Switch s = new Switch(this);
+        s.setText(label);
+        s.setTextSize(16);
+        s.setTextColor(getColor(R.color.ink));
+        s.setMinHeight(dp(48));
+        s.setOnClickListener(v -> { s.setChecked(!s.isChecked()); ask.onClick(v); });
+        to.addView(s, new LinearLayout.LayoutParams(-1, -2));
+        return s;
     }
 
     private void slider(LinearLayout to, String label, int min, int max, int step, int value, IntFunction<String> format, IntConsumer set, boolean fetch) {

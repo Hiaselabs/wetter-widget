@@ -94,6 +94,9 @@ final class Forecast {
                 kinds[di][cd <= 1 ? 0 : cd == 2 ? 1 : cd == 45 || cd == 48 ? 3 : 2]++;
             }
         }
+        Day today = f.days.get(0); // „Jetzt“ liegt immer zwischen Tief und Hoch
+        today.hi = Math.max(today.hi, f.now);
+        today.lo = Math.min(today.lo, f.now);
         for (int i = 0; i < f.days.size(); i++) {
             int[] n = kinds[i];
             f.days.get(i).icon = storm[i] ? "storm" : wet[i] ? "rain" : snow[i] ? "snow" : dayIcon(n);
