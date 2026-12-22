@@ -86,12 +86,13 @@ final class Render {
         return rv;
     }
 
+    /** Schmale Spalte: Fällt beides an, geht der Schirm vor der Sonnenbrille. */
     private static RemoteViews day(Context ctx, Forecast f, int i, Config c, Paint p, boolean small, boolean anyMark, String stale) {
         RemoteViews rv = new RemoteViews(ctx.getPackageName(), small ? R.layout.day_small : R.layout.day);
         Forecast.Day d = f.days.get(i);
-        boolean u = f.showUmbrella(d, c), g = f.showGlasses(d, c), car = f.showCar(d, c);
+        boolean u = f.showUmbrella(d, c), g = !u && f.showGlasses(d, c), car = f.showCar(d, c);
         String name = small ? d.date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.GERMAN).replace(".", "") : NAMES[i];
-        rv.setTextViewText(R.id.label, stale != null ? stale : name);
+        rv.setTextViewText(R.id.label, stale == null ? name : small ? stale.replace("Stand ", "") : stale);
         rv.setImageViewResource(R.id.icon, drawable(d.icon));
         rv.setTextViewText(R.id.hi, d.hi + "°");
         rv.setTextViewText(R.id.lo, d.lo + "°");
@@ -100,7 +101,7 @@ final class Render {
         show(rv, R.id.umb, u);
         show(rv, R.id.uv, g);
         show(rv, R.id.car, car);
-        show(rv, R.id.kwh, car && c.kwh);
+        show(rv, R.id.kwh, car && c.kwh && !(small && stale != null));
         rv.setTextViewText(R.id.kwh, "≈ " + Math.round(d.kwh));
         p.text(rv, R.id.label, p.soft);
         p.text(rv, R.id.hi, p.ink);
