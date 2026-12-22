@@ -20,7 +20,7 @@ Die Bilder zeichnet jeder Bau aus der echten App neu, mit Beispielwetter.
 
 ## Was die Symbole heißen
 
-- **Regenschirm:** Es regnet mindestens 0,2 mm in einer Stunde, bei einem Regenrisiko ab 50 %. Schnee zählt nicht.
+- **Regenschirm:** Es regnet mindestens 0,2 mm in einer Stunde, bei einem Regenrisiko ab 50 %. Schnee zählt nicht. In der schmalen Tagesspalte geht er vor der Sonnenbrille.
 - **Sonnenbrille:** UV-Index ab 6.
 - **Auto mit ≈ kWh:** geschätzter Solarstrom für den ganzen Tag, ab 10 kWh.
 

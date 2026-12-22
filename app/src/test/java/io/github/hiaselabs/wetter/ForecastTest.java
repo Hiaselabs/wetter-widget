@@ -19,7 +19,7 @@ public class ForecastTest {
 
     /** Fünf trockene, wolkige Tage; Werte lassen sich je Stunde ändern. */
     @Before
-    public void setUp() {
+    public void setUp() throws Exception {
         h = new JSONObject();
         JSONArray time = new JSONArray();
         for (int i = 0; i < 120; i++) time.put(D.atStartOfDay().plusHours(i).toString());
@@ -32,13 +32,13 @@ public class ForecastTest {
                 .put("daily", new JSONObject().put("time", days).put("temperature_2m_max", hi).put("temperature_2m_min", lo));
     }
 
-    static JSONArray fill(double v) { JSONArray a = new JSONArray(); for (int i = 0; i < 120; i++) a.put(v); return a; }
-    void set(String k, int i, double v) { h.getJSONArray(k).put(i, v); }
+    static JSONArray fill(double v) throws Exception { JSONArray a = new JSONArray(); for (int i = 0; i < 120; i++) a.put(v); return a; }
+    void set(String k, int i, double v) throws Exception { h.getJSONArray(k).put(i, v); }
     static long at(int day, int hour) { return LocalDateTime.of(D.plusDays(day), java.time.LocalTime.of(hour, 0)).toEpochSecond(ZoneOffset.ofTotalSeconds(OFFSET)) * 1000; }
-    Forecast parse(int day, int hour) { return Forecast.parse(root.toString(), null, at(day, hour), c); }
+    Forecast parse(int day, int hour) throws Exception { return Forecast.parse(root.toString(), null, at(day, hour), c); }
 
     @Test
-    public void trockenerTagZeigtNichts() {
+    public void trockenerTagZeigtNichts() throws Exception {
         Forecast f = parse(0, 8);
         assertEquals(3, f.days.size());
         assertEquals(20, f.days.get(0).hi);
@@ -48,7 +48,7 @@ public class ForecastTest {
     }
 
     @Test
-    public void regenZaehltFuerDieStundeDavor() {
+    public void regenZaehltFuerDieStundeDavor() throws Exception {
         set("precipitation", 16, 1.5); set("precipitation_probability", 16, 80); set("weather_code", 16, 61);
         Forecast f = parse(0, 8);
         assertEquals(15, f.days.get(0).rainFrom);
@@ -60,7 +60,7 @@ public class ForecastTest {
     }
 
     @Test
-    public void keinSchirmBeiGeringemRisikoTropfenOderSchnee() {
+    public void keinSchirmBeiGeringemRisikoTropfenOderSchnee() throws Exception {
         set("precipitation", 16, 1.5); set("precipitation_probability", 16, 40);
         set("precipitation", 40, 0.1); set("precipitation_probability", 40, 90);
         set("precipitation", 64, 2); set("precipitation_probability", 64, 90); set("weather_code", 64, 73);
@@ -70,13 +70,13 @@ public class ForecastTest {
     }
 
     @Test
-    public void nachtregenMorgenIstEgal() {
+    public void nachtregenMorgenIstEgal() throws Exception {
         set("precipitation", 24 + 4, 3); set("precipitation_probability", 24 + 4, 90);
         assertEquals(-1, parse(0, 8).days.get(1).rainFrom);
     }
 
     @Test
-    public void solarstromFuerDenGanzenTag() {
+    public void solarstromFuerDenGanzenTag() throws Exception {
         for (int i = 9; i <= 18; i++) set("global_tilted_irradiance", i, 500); // 5 kWh/m²
         Forecast f = parse(0, 8);
         assertEquals(5 * 6 * 0.8, f.days.get(0).kwh, 0.01);
@@ -89,14 +89,14 @@ public class ForecastTest {
     }
 
     @Test
-    public void ostWestIstDerMittelwert() {
+    public void ostWestIstDerMittelwert() throws Exception {
         set("global_tilted_irradiance", 9, 1000);
         JSONObject west = new JSONObject().put("hourly", new JSONObject().put("global_tilted_irradiance", fill(0)));
         assertEquals(0.5 * 6 * 0.8, Forecast.parse(root.toString(), west.toString(), at(0, 6), c).days.get(0).kwh, 0.01);
     }
 
     @Test
-    public void sonnenbrilleNurSolangeUvHochIst() {
+    public void sonnenbrilleNurSolangeUvHochIst() throws Exception {
         set("uv_index", 13, 7.2);
         assertTrue(parse(0, 8).showGlasses(parse(0, 8).days.get(0), c));
         assertFalse(parse(0, 17).showGlasses(parse(0, 17).days.get(0), c));
@@ -105,7 +105,7 @@ public class ForecastTest {
     }
 
     @Test
-    public void gemerkteDatenWandernMitDemDatum() {
+    public void gemerkteDatenWandernMitDemDatum() throws Exception {
         assertEquals(D.plusDays(2), parse(2, 0).days.get(0).date);
         assertEquals(3, parse(2, 0).days.size());
         assertEquals(1, parse(4, 9).days.size());
@@ -113,7 +113,7 @@ public class ForecastTest {
     }
 
     @Test
-    public void fehlendeWerteStoerenNicht() {
+    public void fehlendeWerteStoerenNicht() throws Exception {
         h.getJSONArray("precipitation_probability").put(16, JSONObject.NULL);
         h.getJSONArray("global_tilted_irradiance").put(16, JSONObject.NULL);
         set("precipitation", 16, 1);
@@ -121,13 +121,13 @@ public class ForecastTest {
     }
 
     @Test
-    public void jetztWirdZwischenDenStundenGerechnet() {
+    public void jetztWirdZwischenDenStundenGerechnet() throws Exception {
         set("temperature_2m", 9, 20);
         assertEquals(15, Forecast.parse(root.toString(), null, at(0, 8) + 30 * 60_000L, c).now);
     }
 
     @Test
-    public void adresseIstGerundet() {
+    public void adresseIstGerundet() throws Exception {
         c.lat = Config.round(48.51234); c.lon = Config.round(11.98765);
         String u = Weather.url(c, 0, true);
         assertTrue(u, u.contains("latitude=48.51&longitude=11.99&"));
@@ -135,7 +135,7 @@ public class ForecastTest {
     }
 
     @Test
-    public void versionsvergleich() {
+    public void versionsvergleich() throws Exception {
         assertTrue(Updater.newer("1.0.12", "1.0.9"));
         assertFalse(Updater.newer("1.0.9", "1.0.9"));
     }

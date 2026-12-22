@@ -76,6 +76,7 @@ public final class MainActivity extends Activity {
     private void build() {
         ScrollView scroll = new ScrollView(this);
         page = column();
+        page.setFocusableInTouchMode(true); // sonst springt beim Öffnen die Tastatur auf
         page.setPadding(dp(16), dp(20), dp(16), dp(32));
         scroll.addView(page);
         scroll.setClipToPadding(false);
