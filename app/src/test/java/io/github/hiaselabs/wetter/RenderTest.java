@@ -139,6 +139,20 @@ public class RenderTest {
         }
         save(draw(ctx, 0, Forecast.sample(D, 6), c, 360, 62, null), "drei-tage-niedrig");
         save(draw(ctx, 2, sommer(), c, 360, 130, null), "leiste-und-tage-niedrig");
+        save(draw(ctx, 0, Forecast.sample(D, 6), c, 307, 69, null), "eng-niedrig");
+        save(draw(ctx, 0, Forecast.sample(D, 6), c, 307, 154, null), "eng-hoch");
+        save(draw(ctx, 0, Forecast.sample(D, 6), c, 360, 176, null), "drei-tage-hoch");
+        save(draw(ctx, 0, Forecast.sample(D, 6), c, 360, 230, null), "drei-tage-riesig");
+        save(draw(ctx, 1, Forecast.sample(D, 6), c, 360, 120, null), "leiste-hoch");
+        save(draw(ctx, 2, Forecast.sample(D, 6), c, 360, 280, null), "leiste-und-tage-hoch");
+        save(draw(ctx, 0, alles(), c, 307, 69, null), "eng-extrem");
+        save(draw(ctx, 1, Forecast.sample(D, 6), c, 307, 76, null), "eng-leiste");
+    }
+
+    @Test
+    public void nichtsAbgeschnittenBeiGrosserSchrift() {
+        RuntimeEnvironment.setFontScale(1.3f);
+        nichtsAbgeschnitten();
     }
 
     @Test
@@ -146,8 +160,8 @@ public class RenderTest {
         Context ctx = RuntimeEnvironment.getApplication();
         var c = new io.github.hiaselabs.wetter.Config();
         Forecast[] all = {Forecast.sample(D, 6), sommer(), winter(), kalt(), alles()};
-        int[][] heights = {{56, 62, 84, 96, 140}, {56, 76, 110}, {60, 118, 130, 170, 176, 240}};
-        for (int s = 0; s < 3; s++) for (Forecast f : all) for (int w : new int[]{330, 360, 420}) for (int h : heights[s])
+        int[][] heights = {{56, 62, 72, 84, 96, 120, 140, 154, 176, 200, 260}, {56, 76, 98, 110, 180}, {60, 118, 130, 170, 176, 240, 320}};
+        for (int s = 0; s < 3; s++) for (Forecast f : all) for (int w : new int[]{290, 307, 330, 360, 420, 600}) for (int h : heights[s])
             for (String stale : new String[]{null, "14:30"}) for (boolean knopf : new boolean[]{true, false}) {
                 c.refresh = knopf;
                 draw(ctx, s, f, c, w, h, stale);

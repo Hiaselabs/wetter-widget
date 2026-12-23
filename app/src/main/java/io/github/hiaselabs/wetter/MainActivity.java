@@ -44,7 +44,7 @@ public final class MainActivity extends Activity {
     private final FrameLayout[] previews = new FrameLayout[3];
     private TextView status, placeText, updateText, versionText, autoText;
     private Button updateButton;
-    private Switch always, battery;
+    private Switch always, battery, install;
     private LinearLayout updateBox;
     private Updater updater;
     private String updateUrl;
@@ -68,6 +68,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         showPlace();
         showAuto();
+        showUpdate();
         WeatherJob.schedule(this);
         if (System.currentTimeMillis() - Weather.fetchedAt(this) > 10 * 60_000L) refresh();
     }
@@ -115,7 +116,11 @@ public final class MainActivity extends Activity {
         updateBox.setVisibility(View.GONE);
         updateText = text("", 15, R.color.ink, false);
         updateBox.addView(updateText);
-        updateButton = button("Jetzt aktualisieren", v -> { if (updateUrl != null) updater.installUpdate(updateUrl); });
+        updateButton = button("APK herunterladen", v -> {
+            if (updateUrl == null) return;
+            if (direct()) updater.installUpdate(updateUrl);
+            else open(Updater.DOWNLOAD);
+        });
         updateBox.addView(updateButton, margin(8, 0));
         page.addView(updateBox, margin(0, 14));
 
@@ -193,6 +198,22 @@ public final class MainActivity extends Activity {
 
         s = section("Aussehen");
         choice(s, "Hintergrund", new String[]{"Automatisch", "Hell", "Dunkel", "Durchsichtig"}, c.look, i -> { c.look = i; save(); });
+
+        s = section("App-Updates");
+        install = grant(s, "Direkt in der App installieren", v -> {
+            boolean on = !direct();
+            c.install = on;
+            c.save(this);
+            if (on && !updater.mayInstall()) {
+                new AlertDialog.Builder(this)
+                        .setMessage("Dafür musst du der App einmal erlauben, Apps zu installieren. Android zeigt dazu eine deutliche Warnung. Ohne das lädst du die APK einfach im Browser herunter.")
+                        .setPositiveButton("Weiter", (x, w) -> updater.askInstall())
+                        .setNegativeButton("Lieber Browser", (x, w) -> { c.install = false; c.save(this); showUpdate(); })
+                        .setOnCancelListener(x -> { c.install = false; c.save(this); showUpdate(); }).show();
+            }
+            showUpdate();
+        });
+        s.addView(text("Aus: Der Knopf lädt die APK im Browser von GitHub.", 14, R.color.soft, false), margin(2, 2));
 
         TextView credit = text("Quelle: Open-Meteo.com (CC BY 4.0), in Deutschland mit dem Wettermodell ICON des Deutschen Wetterdienstes. Alle Werte sind berechnet, nicht gemessen. Übertragen wird nur der auf etwa 1 km gerundete Ort.", 13, R.color.soft, false);
         credit.setOnClickListener(v -> open("https://open-meteo.com/"));
@@ -357,11 +378,15 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private boolean direct() { return c.install && updater.mayInstall(); }
+
     /** Groß nur, wenn es etwas zu tun gibt. Sonst eine kleine Zeile ganz unten. */
     private void showUpdate() {
         String mine = updater.version();
         updateBox.setVisibility(updateUrl != null ? View.VISIBLE : View.GONE);
         updateText.setText(updateMsg);
+        updateButton.setText(direct() ? "Jetzt installieren" : "APK herunterladen");
+        install.setChecked(direct());
         versionText.setText(updateMsg.isEmpty() ? "Version " + mine
                 : updateMsg.startsWith("Du hast die neueste") ? "App ist aktuell (" + mine + ")"
                 : updateUrl != null ? "Version " + mine : "Version " + mine + ". " + updateMsg);

@@ -43,6 +43,8 @@ public final class Updater {
     static final String REPO = "Hiaselabs/wetter-widget";
     static final String ASSET = "WetterWidget.apk";
     static final String RELEASES = "https://github.com/" + REPO + "/releases/latest";
+    /** Führt immer zur neuesten APK. */
+    static final String DOWNLOAD = RELEASES + "/download/" + ASSET;
     private static final String APP = "Wetter-Widget";
     private static final String KEY_HELP = "Lösung: App einmal deinstallieren und die neue Version aus dem Browser installieren. Die Einstellungen musst du danach neu setzen.";
     private static final String DOWNLOADS = "https://github.com/" + REPO + "/releases/download/";
@@ -172,6 +174,17 @@ public final class Updater {
     }
 
     // ---------------------------------------------------------------- Installieren
+
+    boolean mayInstall() { return activity.getPackageManager().canRequestPackageInstalls(); }
+
+    /** Öffnet die Android-Seite „Unbekannte Apps installieren“ für diese App. */
+    void askInstall() {
+        try {
+            activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.getPackageName())));
+        } catch (Exception e) {
+            log("Einstellung „Unbekannte Apps“ nicht gefunden: " + e);
+        }
+    }
 
     public void installUpdate(String url) {
         if (updating) { status("error", "Ein Update läuft schon."); return; }

@@ -1,6 +1,7 @@
 package io.github.hiaselabs.wetter;
 
 import android.content.Context;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -10,7 +11,52 @@ import java.util.Locale;
 /** Baut die drei Widgets. Dieselbe Ansicht zeigt auch die Vorschau in der App. */
 final class Render {
     static final int DAYS = 0, BAR = 1, BOTH = 2;
-    private static final String[] NAMES = {"Heute", "Morgen", "Übermorgen"};
+    private static final String[] NAMES = {"Jetzt", "Morgen", "Übermorgen"};
+
+    /** Eine Größenstufe der Tagesspalte; Maße in dp, wie im jeweiligen Layout. */
+    private static final class Step {
+        final int layout, icon, mark, gaps;
+        final float label, temp, kwh;
+        final boolean stacked;
+
+        Step(int layout, int icon, int mark, int gaps, float label, float temp, float kwh, boolean stacked) {
+            this.layout = layout; this.icon = icon; this.mark = mark; this.gaps = gaps;
+            this.label = label; this.temp = temp; this.kwh = kwh; this.stacked = stacked;
+        }
+
+        float height(float font) {
+            return label * LINE * font + icon + mark + gaps + (stacked ? temp * LINE * font : 0);
+        }
+    }
+
+    private static final float LINE = 1.2f;
+    private static final Step SMALL = new Step(R.layout.day_small, 24, 17, 1, 13, 15, 13, false);
+    /** Von groß nach klein: Genommen wird die größte, die in die Höhe passt. */
+    private static final Step[] STEPS = {
+            new Step(R.layout.day_tall_xl, 70, 28, 15, 19, 30, 17, true),
+            new Step(R.layout.day_tall_l, 52, 24, 10, 16, 24, 15, true),
+            new Step(R.layout.day_tall, 38, 20, 7, 14, 19, 13, true),
+            new Step(R.layout.day, 28, 20, 3, 13, 17, 13, false)};
+
+    private static Step step(float height, float font) {
+        for (Step s : STEPS) if (s.height(font) + 14 <= height) return s;
+        return SMALL;
+    }
+
+    /** Textbreite in dp bei Schriftgröße 1 dp. */
+    private static float em(String s) {
+        android.graphics.Paint p = new android.graphics.Paint();
+        p.setTextSize(100);
+        return p.measureText(s) / 100 * 1.02f;
+    }
+
+    private static float font(Context ctx) {
+        return Math.max(0.85f, Math.min(1.3f, ctx.getResources().getConfiguration().fontScale));
+    }
+
+    private static void size(RemoteViews rv, int id, float dp) {
+        rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, dp);
+    }
 
     /**
      * @param stale Uhrzeit wie „14:30“, wenn die Daten alt sind, sonst null
@@ -22,6 +68,7 @@ final class Render {
         rv.removeAllViews(R.id.days);
         rv.removeAllViews(R.id.corner_start);
         rv.removeAllViews(R.id.corner_end);
+        if (widthDp <= 0) widthDp = 320;
         Paint p = new Paint(c.look);
         rv.setInt(android.R.id.background, "setBackgroundResource", p.background);
         p.text(rv, R.id.empty, p.ink);
@@ -39,13 +86,17 @@ final class Render {
         show(rv, R.id.top, bar);
         show(rv, R.id.days, days);
         show(rv, R.id.hline, bar && days);
-        if (bar) rv.addView(R.id.top, bar(ctx, f, c, p, widthDp, stale));
+        boolean start = false; // Knopf links oben, wo über „Jetzt“ Platz ist
+        if (bar) rv.addView(R.id.top, bar(ctx, f, c, p, widthDp, days ? heightDp / 2 : heightDp, stale));
         if (days) {
-            boolean small = heightDp < (style == DAYS ? 84 : 170);
-            boolean strip = small && style == DAYS && c.refresh; // Platz für den Knopf am Rand
+            Step step = step(bar ? heightDp / 2f : heightDp, font(ctx));
+            start = !bar && step != SMALL;
+            boolean strip = step == SMALL && style == DAYS && c.refresh; // Platz für den Knopf am Rand
             float px = ctx.getResources().getDisplayMetrics().density;
             rv.setViewPadding(R.id.days, Math.round(4 * px), 0, Math.round((strip ? 26 : 4) * px), 0);
             int from = style == DAYS ? 0 : 1;
+            int n = f.days.size() - from;
+            float col = (widthDp - (strip ? 30 : 8) - (n - 1)) / (float) Math.max(1, n) - 4;
             boolean any = false;
             for (int i = from; i < f.days.size(); i++) any |= f.showUmbrella(f.days.get(i), c) || f.showGlasses(f.days.get(i), c) || f.showCar(f.days.get(i), c);
             for (int i = from; i < f.days.size(); i++) {
@@ -54,11 +105,10 @@ final class Render {
                     p.fill(line, R.id.vline, p.line);
                     rv.addView(R.id.days, line);
                 }
-                rv.addView(R.id.days, day(ctx, f, i, c, p, small, any, i == 0 ? stale : null));
+                rv.addView(R.id.days, day(ctx, f, i, c, p, step, col, any, i == 0 ? stale : null));
             }
         }
         if (c.refresh) {
-            boolean start = style == DAYS && heightDp >= 84;
             RemoteViews r = new RemoteViews(ctx.getPackageName(), start ? R.layout.refresh_start : R.layout.refresh_end);
             show(r, R.id.refresh_icon, !busy);
             show(r, R.id.refresh_busy, busy);
@@ -70,31 +120,57 @@ final class Render {
         return rv;
     }
 
-    private static RemoteViews bar(Context ctx, Forecast f, Config c, Paint p, int widthDp, String stale) {
-        RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.bar);
+    private static RemoteViews bar(Context ctx, Forecast f, Config c, Paint p, int widthDp, int heightDp, String stale) {
         Forecast.Day d = f.days.get(0);
         boolean u = f.showUmbrella(d, c), g = f.showGlasses(d, c), car = f.showCar(d, c);
-        int tips = (u ? 1 : 0) + (g ? 1 : 0) + (car ? 1 : 0);
-        rv.setImageViewResource(R.id.icon, drawable(f.icon));
-        rv.setTextViewText(R.id.now, f.now + "°");
-        rv.setTextViewText(R.id.hi, d.hi + "°");
-        rv.setTextViewText(R.id.lo, d.lo + "°");
+        String now = f.now + "°", hi = d.hi + "°", lo = d.lo + "°";
+        String tu = !u || !c.details ? "" : d.rainFrom <= f.hour ? "jetzt" : "ab " + d.rainFrom + " Uhr";
+        String tg = !g || !c.details ? "" : "UV " + Math.round(d.uv);
+        String tc = !car || !c.kwh ? "" : "≈ " + Math.round(d.kwh) + " kWh";
+        float side = stale != null ? Math.max(em("Stand"), em(stale)) : Math.max(em(hi), c.low ? em(lo) : 0);
+
+        // Vom Schönsten zum Knappsten, bis es in die Breite passt.
+        float fs = font(ctx), icon = 0, big = 0, text = 0, tipText = 0, left = 0, right = c.refresh ? 27 : 18, need = 0;
+        boolean large = false, hilo = true;
+        for (int i = heightDp >= 74 + 24 * fs ? 0 : 1; i < 5; i++) {
+            large = i == 0;
+            icon = large ? 64 : 44;
+            float tip = large ? 38 : 28;
+            big = (large ? 50 : 34) * fs;
+            text = (large ? 19 : 14) * fs;
+            tipText = (large ? 16 : i == 1 ? 13 : 12) * fs;
+            left = i < 2 ? 18 : 12;
+            if (i >= 3) tg = "";
+            hilo = i < 4;
+            need = left + icon + 10 + em(now) * big + (hilo ? 10 + side * text : 0) + 4 + right
+                    + (u ? 10 + Math.max(tip, em(tu) * tipText) : 0) + (g ? 10 + Math.max(tip, em(tg) * tipText) : 0) + (car ? 10 + Math.max(tip, em(tc) * tipText) : 0);
+            if (need <= widthDp) break;
+        }
+        if (need > widthDp) big = Math.max(16, big - (need - widthDp) / em(now));
+
+        RemoteViews rv = new RemoteViews(ctx.getPackageName(), large ? R.layout.bar_large : R.layout.bar);
         float px = ctx.getResources().getDisplayMetrics().density;
-        rv.setViewPadding(R.id.bar, Math.round(18 * px), 0, Math.round((c.refresh ? 27 : 18) * px), 0);
-        boolean room = tips < 2 || tips == 2 && widthDp >= (f.now > -10 ? 325 : 350);
-        show(rv, R.id.hilo, room && stale == null);
-        show(rv, R.id.lo, c.low);
-        show(rv, R.id.stale, room && stale != null);
+        rv.setViewPadding(R.id.bar, Math.round(left * px), 0, Math.round(right * px), 0);
+        rv.setImageViewResource(R.id.icon, drawable(f.icon));
+        rv.setTextViewText(R.id.now, now);
+        rv.setTextViewText(R.id.hi, hi);
+        rv.setTextViewText(R.id.lo, lo);
         rv.setTextViewText(R.id.stale_time, stale == null ? "" : stale);
+        rv.setTextViewText(R.id.t_umb, tu);
+        rv.setTextViewText(R.id.t_uv, tg);
+        rv.setTextViewText(R.id.t_car, tc);
+        size(rv, R.id.now, big);
+        for (int id : new int[]{R.id.hi, R.id.lo, R.id.stale_word, R.id.stale_time}) size(rv, id, text);
+        for (int id : new int[]{R.id.t_umb, R.id.t_uv, R.id.t_car}) size(rv, id, tipText);
+        show(rv, R.id.hilo, hilo && stale == null);
+        show(rv, R.id.lo, c.low);
+        show(rv, R.id.stale, hilo && stale != null);
         show(rv, R.id.tip_umb, u);
         show(rv, R.id.tip_uv, g);
         show(rv, R.id.tip_car, car);
-        rv.setTextViewText(R.id.t_umb, d.rainFrom <= f.hour ? "jetzt" : "ab " + d.rainFrom + " Uhr");
-        rv.setTextViewText(R.id.t_uv, "UV " + Math.round(d.uv));
-        rv.setTextViewText(R.id.t_car, "≈ " + Math.round(d.kwh) + " kWh");
-        show(rv, R.id.t_umb, c.details);
-        show(rv, R.id.t_uv, c.details && (tips < 3 || widthDp >= 380));
-        show(rv, R.id.t_car, c.kwh);
+        show(rv, R.id.t_umb, !tu.isEmpty());
+        show(rv, R.id.t_uv, !tg.isEmpty());
+        show(rv, R.id.t_car, !tc.isEmpty());
         p.text(rv, R.id.now, p.ink);
         p.text(rv, R.id.hi, p.soft);
         p.text(rv, R.id.lo, p.soft);
@@ -107,27 +183,59 @@ final class Render {
         return rv;
     }
 
-    /** Schmale Spalte: Fällt beides an, geht der Schirm vor der Sonnenbrille. */
-    private static RemoteViews day(Context ctx, Forecast f, int i, Config c, Paint p, boolean small, boolean anyMark, String stale) {
-        RemoteViews rv = new RemoteViews(ctx.getPackageName(), small ? R.layout.day_small : R.layout.day);
+    /**
+     * Eine Tagesspalte. Heute steht groß die Temperatur von jetzt und klein der Tag, sonst Hoch und Tief.
+     * Fallen Schirm und Sonnenbrille zusammen, geht der Schirm vor.
+     */
+    private static RemoteViews day(Context ctx, Forecast f, int i, Config c, Paint p, Step st, float col, boolean anyMark, String stale) {
+        RemoteViews rv = new RemoteViews(ctx.getPackageName(), st.layout);
         Forecast.Day d = f.days.get(i);
-        boolean u = f.showUmbrella(d, c), g = !u && f.showGlasses(d, c), car = f.showCar(d, c);
-        String name = small ? d.date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.GERMAN).replace(".", "") : NAMES[i];
-        if (i == 0 && !small) name = "Jetzt " + f.now + "°";
+        boolean small = st == SMALL, u = f.showUmbrella(d, c), g = !u && f.showGlasses(d, c), car = f.showCar(d, c);
+        float fs = font(ctx);
+
+        // Temperaturen
+        String big = (i == 0 ? f.now : d.hi) + "°";
+        String soft = i > 0 ? (c.low ? d.lo + "°" : "") : c.low ? d.hi + "°/" + d.lo + "°" : "bis " + d.hi + "°";
+        float room = (st.stacked ? col : col - st.icon - 6) - 5, part = i == 0 ? 0.72f : 1;
+        float temp = Math.min(st.temp * fs, room / (em(big) + part * em(soft)));
+        if (i == 0 && c.low && temp * part < 10) {
+            soft = "bis " + d.hi + "°";
+            temp = Math.min(st.temp * fs, room / (em(big) + part * em(soft)));
+        }
+        rv.setTextViewText(R.id.hi, big);
+        rv.setTextViewText(R.id.lo, soft);
+        size(rv, R.id.hi, temp);
+        size(rv, R.id.lo, temp * part);
+        show(rv, R.id.lo, !soft.isEmpty());
+        rv.setImageViewResource(R.id.icon, drawable(i == 0 ? f.icon : d.icon));
+
+        // Name des Tages, bei alten Daten die Uhrzeit
+        String name = small && i > 0 ? d.date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.GERMAN).replace(".", "") : NAMES[i];
+        float label = small ? st.label * fs : Math.min(st.label * fs, col / em(NAMES[2]));
+        if (stale != null) name = !small && em("Stand " + stale) * label <= col - 36 ? "Stand " + stale : stale;
+        float icons = (u || g ? st.mark : 0) + (car ? 6 + st.mark : 0);
+        String kwh = car && c.kwh ? "≈ " + Math.round(d.kwh) : "";
+        boolean named = true;
+        float left = col - icons - (kwh.isEmpty() ? 0 : 4);
+        if (small) {
+            float want = left - em(name) * label - 6;
+            named = stale != null || want >= em(kwh) * 11;
+            if (named) left = want;
+        }
+        float ks = kwh.isEmpty() ? 0 : Math.min(st.kwh * fs, left / em(kwh));
         rv.setTextViewText(R.id.label, name);
-        rv.setTextViewText(R.id.stale, stale == null ? "" : small ? stale : "Stand " + stale);
-        show(rv, R.id.label, stale == null && !(small && c.refresh && u && car));
+        rv.setTextViewText(R.id.stale, name);
+        size(rv, R.id.label, label);
+        size(rv, R.id.stale, label);
+        show(rv, R.id.label, named && stale == null);
         show(rv, R.id.stale, stale != null);
-        rv.setImageViewResource(R.id.icon, drawable(d.icon));
-        rv.setTextViewText(R.id.hi, d.hi + "°");
-        rv.setTextViewText(R.id.lo, d.lo + "°");
-        show(rv, R.id.lo, c.low);
         rv.setViewVisibility(R.id.marks, anyMark || small ? View.VISIBLE : View.GONE);
         show(rv, R.id.umb, u);
         show(rv, R.id.uv, g);
         show(rv, R.id.car, car);
-        show(rv, R.id.kwh, car && c.kwh && !(small && stale != null));
-        rv.setTextViewText(R.id.kwh, "≈ " + Math.round(d.kwh));
+        show(rv, R.id.kwh, ks >= 9);
+        rv.setTextViewText(R.id.kwh, kwh);
+        if (ks >= 9) size(rv, R.id.kwh, ks);
         p.text(rv, R.id.label, p.soft);
         p.text(rv, R.id.stale, p.warn);
         p.text(rv, R.id.hi, p.ink);

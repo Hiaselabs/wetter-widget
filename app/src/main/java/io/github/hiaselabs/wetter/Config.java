@@ -11,6 +11,8 @@ final class Config {
     static final String[] AZIMUTH_NAMES = {"Süd", "Südost", "Südwest", "Ost", "West", "Ost/West"};
 
     boolean umbrella = true, glasses = true, car = true, kwh = true, low = true, details = true, refresh = true;
+    /** Updates direkt in der App einspielen statt über den Browser. */
+    boolean install = false;
     /** Minuten zwischen zwei automatischen Abrufen, 0 = nie. */
     int every = 60;
     int rainPct = 50, uvMin = 6, carMin = 10, tilt = 30, azimuth = 0, look = AUTO;
@@ -36,6 +38,7 @@ final class Config {
         c.details = p.getBoolean("details", c.details);
         c.refresh = p.getBoolean("refresh", c.refresh);
         c.every = p.getInt("every", c.every);
+        c.install = p.getBoolean("install", c.install);
         c.rainPct = p.getInt("rainPct", c.rainPct);
         c.uvMin = p.getInt("uvMin", c.uvMin);
         c.carMin = p.getInt("carMin", c.carMin);
@@ -55,7 +58,7 @@ final class Config {
         prefs(ctx).edit()
                 .putBoolean("umbrella", umbrella).putBoolean("glasses", glasses).putBoolean("car", car)
                 .putBoolean("kwh", kwh).putBoolean("low", low).putBoolean("details", details)
-                .putBoolean("refresh", refresh).putInt("every", every)
+                .putBoolean("refresh", refresh).putBoolean("install", install).putInt("every", every)
                 .putInt("rainPct", rainPct).putInt("uvMin", uvMin).putInt("carMin", carMin)
                 .putInt("tilt", tilt).putInt("azimuth", azimuth).putInt("look", look).putFloat("kwp", kwp)
                 .putBoolean("autoPlace", autoPlace).apply();

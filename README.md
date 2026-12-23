@@ -24,7 +24,7 @@ Die Bilder zeichnet jeder Bau aus der echten App neu, mit Beispielwetter.
 - **Sonnenbrille:** UV-Index ab 6.
 - **Auto mit ≈ kWh:** geschätzter Solarstrom für den ganzen Tag, ab 10 kWh.
 
-Die große Zahl ist die Temperatur jetzt, die beiden kleinen sind Höchst- und Tiefstwert des Tages. Der kleine Pfeil holt das Wetter sofort neu. Wird er orange und steht „Stand 14:30“ dabei, sind die Daten alt:
+Heute steht groß die Temperatur von jetzt, daneben klein Höchst- und Tiefstwert. Ziehst du ein Widget größer, wachsen Symbole und Schrift mit. Der kleine Pfeil holt das Wetter sofort neu. Wird er orange und steht „Stand 14:30“ dabei, sind die Daten alt:
 
 <img src="https://raw.githubusercontent.com/Hiaselabs/wetter-widget/vorschau/drei-tage-veraltet.png" width="360">
 
@@ -40,6 +40,6 @@ Mit „Immer zulassen“ wandert das Widget unterwegs mit. Sonst gilt der Ort vo
 
 ## Updates und Signatur
 
-Die App fragt beim Öffnen GitHub nach einer neuen Version und installiert sie auf Knopfdruck. Vorher prüft sie App, Version und Signatur.
+Die App fragt beim Öffnen GitHub nach einer neuen Version und zeigt dann einen Knopf zum Herunterladen im Browser. Wer will, schaltet „Direkt in der App installieren“ ein. Das braucht einmal eine Android-Freigabe, und die App prüft vorher App, Version und Signatur.
 
 Gebaut wird bei jeder Änderung an `main`. Einmalig nötig ist das Repository-Secret `ANDROID_KEYSTORE_PASSWORD`. Der erste Lauf erzeugt damit den Signaturschlüssel und legt ihn verschlüsselt im Zweig `android-signing` ab. **Passwort aufheben und den Zweig nie löschen**, sonst lassen sich keine Updates mehr über die installierte App spielen.
