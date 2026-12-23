@@ -218,6 +218,7 @@ final class Render {
         boolean named = true;
         float left = col - icons - (kwh.isEmpty() ? 0 : 4);
         if (small) {
+            if (stale != null) label = Math.min(label, (left - 6) / em(name));
             float want = left - em(name) * label - 6;
             named = stale != null || want >= em(kwh) * 11;
             if (named) left = want;
