@@ -131,24 +131,25 @@ final class Render {
 
         // Vom Schönsten zum Knappsten, bis es in die Breite passt.
         float fs = font(ctx), icon = 0, big = 0, text = 0, tipText = 0, left = 0, right = c.refresh ? 27 : 18, need = 0;
-        boolean large = false, hilo = true;
-        for (int i = heightDp >= 74 + 24 * fs ? 0 : 1; i < 5; i++) {
-            large = i == 0;
-            icon = large ? 64 : 44;
-            float tip = large ? 38 : 28;
-            big = (large ? 50 : 34) * fs;
-            text = (large ? 19 : 14) * fs;
-            tipText = (large ? 16 : i == 1 ? 13 : 12) * fs;
-            left = i < 2 ? 18 : 12;
-            if (i >= 3) tg = "";
-            hilo = i < 4;
+        int layout = R.layout.bar;
+        boolean hilo = true;
+        for (int i = heightDp >= 74 + 24 * fs ? 0 : heightDp >= 64 + 22 * fs ? 1 : 2; i < 6; i++) {
+            layout = i == 0 ? R.layout.bar_large : i == 1 ? R.layout.bar_mid : R.layout.bar;
+            icon = i == 0 ? 64 : i == 1 ? 54 : 44;
+            float tip = i == 0 ? 38 : i == 1 ? 33 : 28;
+            big = (i == 0 ? 50 : i == 1 ? 42 : 34) * fs;
+            text = (i == 0 ? 19 : i == 1 ? 16 : 14) * fs;
+            tipText = (i == 0 ? 16 : i == 1 ? 14 : i == 2 ? 13 : 12) * fs;
+            left = i < 3 ? 18 : 12;
+            if (i >= 4) tg = "";
+            hilo = i < 5;
             need = left + icon + 10 + em(now) * big + (hilo ? 10 + side * text : 0) + 4 + right
                     + (u ? 10 + Math.max(tip, em(tu) * tipText) : 0) + (g ? 10 + Math.max(tip, em(tg) * tipText) : 0) + (car ? 10 + Math.max(tip, em(tc) * tipText) : 0);
             if (need <= widthDp) break;
         }
         if (need > widthDp) big = Math.max(16, big - (need - widthDp) / em(now));
 
-        RemoteViews rv = new RemoteViews(ctx.getPackageName(), large ? R.layout.bar_large : R.layout.bar);
+        RemoteViews rv = new RemoteViews(ctx.getPackageName(), layout);
         float px = ctx.getResources().getDisplayMetrics().density;
         rv.setViewPadding(R.id.bar, Math.round(left * px), 0, Math.round(right * px), 0);
         rv.setImageViewResource(R.id.icon, drawable(f.icon));

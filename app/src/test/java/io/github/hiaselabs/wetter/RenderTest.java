@@ -145,6 +145,7 @@ public class RenderTest {
         save(draw(ctx, 0, Forecast.sample(D, 6), c, 360, 230, null), "drei-tage-riesig");
         save(draw(ctx, 1, Forecast.sample(D, 6), c, 360, 120, null), "leiste-hoch");
         save(draw(ctx, 2, Forecast.sample(D, 6), c, 360, 280, null), "leiste-und-tage-hoch");
+        save(draw(ctx, 1, winter(), c, 307, 120, null), "eng-leiste-hoch");
         save(draw(ctx, 0, alles(), c, 307, 69, null), "eng-extrem");
         save(draw(ctx, 1, Forecast.sample(D, 6), c, 307, 76, null), "eng-leiste");
     }
