@@ -47,3 +47,7 @@ Mit „Immer zulassen“ wandert das Widget unterwegs mit. Sonst gilt der Ort vo
 Die App fragt beim Öffnen GitHub nach einer neuen Version und zeigt dann einen Knopf zum Herunterladen im Browser. Wer will, schaltet „Direkt in der App installieren“ ein. Das braucht einmal eine Android-Freigabe, und die App prüft vorher App, Version und Signatur.
 
 Gebaut wird bei jeder Änderung an `main`. Einmalig nötig ist das Repository-Secret `ANDROID_KEYSTORE_PASSWORD`. Der erste Lauf erzeugt damit den Signaturschlüssel und legt ihn verschlüsselt im Zweig `android-signing` ab. **Passwort aufheben und den Zweig nie löschen**, sonst lassen sich keine Updates mehr über die installierte App spielen.
+
+## Lizenz
+
+Der Code steht unter der [MIT-Lizenz](LICENSE). Die Wetterdaten von Open-Meteo stehen unter CC BY 4.0.
