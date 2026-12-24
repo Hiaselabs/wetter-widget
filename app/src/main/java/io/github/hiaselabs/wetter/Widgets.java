@@ -77,10 +77,13 @@ public abstract class Widgets extends AppWidgetProvider {
         if (!any(ctx)) WeatherJob.cancel(ctx);
     }
 
-    static boolean any(Context ctx) {
+    static boolean any(Context ctx) { return count(ctx) > 0; }
+
+    static int count(Context ctx) {
         AppWidgetManager m = AppWidgetManager.getInstance(ctx);
-        for (Class<?> k : ALL) if (m.getAppWidgetIds(new ComponentName(ctx, k)).length > 0) return true;
-        return false;
+        int n = 0;
+        for (Class<?> k : ALL) n += m.getAppWidgetIds(new ComponentName(ctx, k)).length;
+        return n;
     }
 
     static void updateAll(Context ctx) {

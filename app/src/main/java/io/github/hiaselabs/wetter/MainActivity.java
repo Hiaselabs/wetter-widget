@@ -10,7 +10,10 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
@@ -49,6 +52,14 @@ public final class MainActivity extends Activity {
     private Updater updater;
     private String updateUrl;
     private boolean loading, again;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private LinearLayout pinBox;
+    private Button placeButton;
+    private EditText search;
+    private boolean hadPlace, left;
+    private long askedAt;
+    /** Widget, das nach dem Erlauben von selbst hinzugefügt wird. -1: keins */
+    private int wanted = -1;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -57,9 +68,9 @@ public final class MainActivity extends Activity {
         updater = new Updater(this, this::onUpdateStatus);
         updater.register();
         build();
-        if (c.autoPlace && !c.hasPlace && !Weather.may(this, Manifest.permission.ACCESS_COARSE_LOCATION)) {
-            requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, ASK_PLACE);
-        }
+        hadPlace = Weather.may(this, Manifest.permission.ACCESS_COARSE_LOCATION);
+        // Bei jedem Öffnen, bis der Standort erlaubt oder ein fester Ort gewählt ist
+        if (b == null && c.autoPlace && !hadPlace) askPlace();
         checkUpdate(false);
     }
 
@@ -70,12 +81,33 @@ public final class MainActivity extends Activity {
         showAuto();
         showUpdate();
         WeatherJob.schedule(this);
-        if (System.currentTimeMillis() - Weather.fetchedAt(this) > 10 * 60_000L) refresh();
+        boolean place = Weather.may(this, Manifest.permission.ACCESS_COARSE_LOCATION);
+        if (place != hadPlace || System.currentTimeMillis() - Weather.fetchedAt(this) > 10 * 60_000L) refresh();
+        hadPlace = place;
+        showPin();
+        if (wanted >= 0 && !PinRight.blocked(this)) {
+            int style = wanted;
+            wanted = -1;
+            pin(style);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (!has) left = true;
+    }
+
+    @Override
+    protected void onPause() {
+        left = true;
+        super.onPause();
     }
 
     @Override
     protected void onDestroy() {
         updater.unregister();
+        ui.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
 
@@ -146,19 +178,28 @@ public final class MainActivity extends Activity {
         }
         page.addView(sky);
 
+        pinBox = column();
+        pinBox.setBackgroundResource(R.drawable.bg_card);
+        pinBox.setPadding(dp(16), dp(14), dp(16), dp(14));
+        pinBox.addView(text("Dein Handy blockiert das Hinzufügen von Widgets. Erlaube der App einmal „Startbildschirm-Verknüpfungen“.", 15, R.color.ink, false));
+        pinBox.addView(button("Berechtigung öffnen", v -> PinRight.open(this)), margin(8, 0));
+        page.addView(pinBox, margin(14, 0));
+        showPin();
+
         LinearLayout s = section("Ort");
         placeText = text("", 15, R.color.ink, false);
         s.addView(placeText);
+        placeButton = button("Standort erlauben", v -> askPlace());
+        s.addView(placeButton, margin(8, 4));
         toggle(s, "Automatisch nach Standort", c.autoPlace, on -> {
             c.autoPlace = on;
             save();
-            if (on && !Weather.may(this, Manifest.permission.ACCESS_COARSE_LOCATION)) {
-                requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, ASK_PLACE);
-            } else refresh();
+            if (on && !Weather.may(this, Manifest.permission.ACCESS_COARSE_LOCATION)) askPlace();
+            else refresh();
             showPlace();
         });
         always = grant(s, "Ort auch im Hintergrund erkennen", v -> askAlways());
-        EditText search = new EditText(this);
+        search = new EditText(this);
         search.setHint("Oder festen Ort suchen");
         search.setSingleLine();
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
@@ -252,6 +293,7 @@ public final class MainActivity extends Activity {
         placeText.setText(now.hasPlace ? name : "Noch kein Ort bekannt");
         boolean coarse = Weather.may(this, Manifest.permission.ACCESS_COARSE_LOCATION);
         boolean back = Build.VERSION.SDK_INT < 29 || Weather.may(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION);
+        placeButton.setVisibility(now.autoPlace && !coarse ? View.VISIBLE : View.GONE);
         always.setVisibility(now.autoPlace && coarse && Build.VERSION.SDK_INT >= 29 ? View.VISIBLE : View.GONE);
         always.setChecked(back);
     }
@@ -311,27 +353,76 @@ public final class MainActivity extends Activity {
     }
 
     private void pin(int style) {
+        if (PinRight.blocked(this)) { pinBlocked(style); return; }
         AppWidgetManager m = AppWidgetManager.getInstance(this);
+        int before = Widgets.count(this);
+        left = false;
         if (!m.isRequestPinAppWidgetSupported() || !m.requestPinAppWidget(new ComponentName(this, Widgets.ALL[style]), null, null)) {
             message("Dein Startbildschirm kann das nicht direkt. Halte ihn gedrückt, tippe auf „Widgets“ und such „" + getString(R.string.app_name) + "“.");
+            return;
         }
+        // Manche Handys sagen „ja“ und tun nichts. Kommt weder ein Fenster noch ein Widget, hilft nur die Einstellung.
+        ui.postDelayed(() -> {
+            if (!left && !isFinishing() && Widgets.count(this) == before) pinBlocked(style);
+        }, 2000);
+    }
+
+    private void showPin() {
+        pinBox.setVisibility(PinRight.blocked(this) ? View.VISIBLE : View.GONE);
+    }
+
+    private void pinBlocked(int style) {
+        new AlertDialog.Builder(this).setTitle("Widget wurde blockiert")
+                .setMessage("Nach „Nicht erlauben“ fragt das Handy nicht mehr von selbst. So geht es wieder:\n\n"
+                        + "1. „Berechtigung öffnen“ antippen\n"
+                        + "2. „Startbildschirm-Verknüpfungen“ erlauben (steht manchmal unter „Weitere Berechtigungen“)\n"
+                        + "3. Zurück in die App\n\n"
+                        + "Oder ohne Berechtigung: Startbildschirm gedrückt halten, „Widgets“, dann „" + getString(R.string.app_name) + "“.")
+                .setPositiveButton("Berechtigung öffnen", (d, w) -> {
+                    if (PinRight.blocked(this)) wanted = style; // nach dem Erlauben gleich weitermachen
+                    PinRight.open(this);
+                })
+                .setNegativeButton("Nicht jetzt", null).show();
+    }
+
+    private void askPlace() {
+        askedAt = SystemClock.elapsedRealtime();
+        requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, ASK_PLACE);
+    }
+
+    private void placeBlocked() {
+        new AlertDialog.Builder(this).setTitle("Standort ist gesperrt")
+                .setMessage("Für das Wetter an deinem Ort braucht die App den ungefähren Standort. Nach zweimal „Nicht zulassen“ fragt Android nicht mehr selbst.\n\n"
+                        + "Tippe auf „Einstellungen“, dann „Berechtigungen“, „Standort“ und „Bei Nutzung der App zulassen“.\n\n"
+                        + "Mit einem festen Ort geht es auch ohne, dann fragt die App nicht mehr.")
+                .setPositiveButton("Einstellungen", (d, w) -> appSettings())
+                .setNeutralButton("Fester Ort", (d, w) -> {
+                    search.requestFocus();
+                    getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(search, 0);
+                })
+                .setNegativeButton("Nicht jetzt", null).show();
     }
 
     private void askAlways() {
         if (Weather.may(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION)) { appSettings(); return; }
         new AlertDialog.Builder(this)
                 .setMessage("Damit das Widget unterwegs den neuen Ort kennt, ohne dass du die App öffnest, wähle gleich „Immer zulassen“. Ohne das gilt der Ort vom letzten Öffnen.")
-                .setPositiveButton("Weiter", (d, w) -> requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, ASK_ALWAYS))
+                .setPositiveButton("Weiter", (d, w) -> {
+                    askedAt = SystemClock.elapsedRealtime();
+                    requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, ASK_ALWAYS);
+                })
                 .setNegativeButton("Nicht jetzt", null).show();
     }
 
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         showPlace();
-        if (Weather.may(this, Manifest.permission.ACCESS_COARSE_LOCATION)) refresh();
-        else if (code == ASK_PLACE && results.length > 0 && !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)) {
-            message("Ohne Standortfreigabe geht’s auch: Such einfach einen festen Ort. Die Freigabe findest du sonst in den Android-Einstellungen der App.");
-        }
+        // Kommt das Nein sofort, hat Android gar kein Fenster gezeigt
+        boolean silent = results.length > 0 && SystemClock.elapsedRealtime() - askedAt < 500;
+        hadPlace = Weather.may(this, Manifest.permission.ACCESS_COARSE_LOCATION);
+        if (code == ASK_ALWAYS && silent && !Weather.may(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION)) appSettings();
+        else if (hadPlace) refresh();
+        else if (code == ASK_PLACE && results.length > 0 && (silent || !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION))) placeBlocked();
     }
 
     private void search(String q) {

@@ -18,6 +18,10 @@ Dunkel und durchsichtig:
 
 Die Bilder zeichnet jeder Bau aus der echten App neu, mit Beispielwetter.
 
+## „Hinzufügen“ tut nichts?
+
+Xiaomi, Redmi und Poco fragen nur einmal. Nach „Nicht erlauben“ verwirft das Handy jede weitere Anfrage ohne Meldung. Die App erkennt das und führt über „Berechtigung öffnen“ zur Einstellung „Startbildschirm-Verknüpfungen“. Danach fügt sie das Widget hinzu. Ohne Berechtigung geht es immer so: Startbildschirm gedrückt halten, „Widgets“, dann „Wetter-Widget“.
+
 ## Was die Symbole heißen
 
 - **Regenschirm:** Es regnet mindestens 0,2 mm in einer Stunde, bei einem Regenrisiko ab 50 %. Schnee zählt nicht. In der schmalen Tagesspalte geht er vor der Sonnenbrille.
