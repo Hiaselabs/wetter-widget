@@ -154,4 +154,16 @@ public class ForecastTest {
         assertTrue(Updater.newer("1.0.12", "1.0.9"));
         assertFalse(Updater.newer("1.0.9", "1.0.9"));
     }
+
+    @Test
+    public void warnungBeiAnderemSchluessel() {
+        String alt = "a".repeat(64), neu = "b".repeat(64), satz = "Text\n\nPasst über installierte Apps mit Schlüssel (SHA-256): ";
+        assertTrue(Updater.fits(satz + neu, neu));
+        assertTrue(Updater.fits(satz + neu + ", " + alt + "\nmehr", alt)); // nachweislich abgelöster Schlüssel
+        assertFalse(Updater.fits(satz + neu, alt));
+        assertFalse(Updater.fits(satz + neu + "\n" + alt, alt)); // nur diese Zeile zählt
+        assertTrue(Updater.fits("ohne Angabe", alt));
+        assertTrue(Updater.fits(null, alt));
+        assertTrue(Updater.fits(satz + neu, ""));
+    }
 }

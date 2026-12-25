@@ -126,8 +126,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          NL=$'\n'
           V="1.0.${{ github.run_number }}"
-          NOTES="Automatisch gebaut aus ${GITHUB_SHA::7}. WetterWidget.apk aufs Handy laden und öffnen. Danach kommen Updates über den Knopf in der App, die Einstellungen bleiben erhalten."
+          NOTES="Automatisch gebaut aus ${GITHUB_SHA::7}. WetterWidget.apk aufs Handy laden und öffnen. Danach kommen Updates über den Knopf in der App, die Einstellungen bleiben erhalten.${NL}${NL}Passt über installierte Apps mit Schlüssel (SHA-256): b3a207bf94631c80ab0227c48a952aaef97c86adfa58f531c78db7aaa9f83b46"
           if gh release view "v$V" >/dev/null 2>&1; then
             gh release upload "v$V" WetterWidget.apk WetterWidget.apk.sha256 --clobber
           else

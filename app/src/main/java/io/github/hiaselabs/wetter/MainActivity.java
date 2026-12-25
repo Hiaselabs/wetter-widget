@@ -50,7 +50,7 @@ public final class MainActivity extends Activity {
     private Switch always, battery, install;
     private LinearLayout updateBox;
     private Updater updater;
-    private String updateUrl;
+    private String updateUrl, updateVersion; // Adresse fehlt, wenn sich das Update nicht darüber installieren lässt
     private boolean loading, again;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private LinearLayout pinBox;
@@ -149,8 +149,8 @@ public final class MainActivity extends Activity {
         updateText = text("", 15, R.color.ink, false);
         updateBox.addView(updateText);
         updateButton = button("APK herunterladen", v -> {
-            if (updateUrl == null) return;
-            if (direct()) updater.installUpdate(updateUrl);
+            if (updateVersion == null) return;
+            if (updateUrl != null && direct()) updater.installUpdate(updateUrl);
             else open(Updater.DOWNLOAD);
         });
         updateBox.addView(updateButton, margin(8, 0));
@@ -463,6 +463,7 @@ public final class MainActivity extends Activity {
         if (manual) versionText.setText("Suche nach Update …");
         updater.check((version, url, msg) -> {
             if (isDestroyed()) return;
+            updateVersion = version;
             updateUrl = version == null ? null : url;
             updateMsg = msg;
             showUpdate();
@@ -474,13 +475,13 @@ public final class MainActivity extends Activity {
     /** Groß nur, wenn es etwas zu tun gibt. Sonst eine kleine Zeile ganz unten. */
     private void showUpdate() {
         String mine = updater.version();
-        updateBox.setVisibility(updateUrl != null ? View.VISIBLE : View.GONE);
+        updateBox.setVisibility(updateVersion != null ? View.VISIBLE : View.GONE);
         updateText.setText(updateMsg);
-        updateButton.setText(direct() ? "Jetzt installieren" : "APK herunterladen");
+        updateButton.setText(updateUrl != null && direct() ? "Jetzt installieren" : "APK herunterladen");
         install.setChecked(direct());
         versionText.setText(updateMsg.isEmpty() ? "Version " + mine
                 : updateMsg.startsWith("Du hast die neueste") ? "App ist aktuell (" + mine + ")"
-                : updateUrl != null ? "Version " + mine : "Version " + mine + ". " + updateMsg);
+                : updateVersion != null ? "Version " + mine : "Version " + mine + ". " + updateMsg);
     }
 
     private void onUpdateStatus(String state, String msg) {
