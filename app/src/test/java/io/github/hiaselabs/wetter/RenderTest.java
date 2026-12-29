@@ -95,7 +95,7 @@ public class RenderTest {
                     v.getLeft() >= 0 && v.getTop() >= 0 && v.getRight() <= g.getWidth() && v.getBottom() <= g.getHeight());
             if (v instanceof TextView && ((TextView) v).length() > 0) {
                 TextView t = (TextView) v;
-                assertTrue(at + " ist gekürzt", t.getLayout() != null && t.getLayout().getLineWidth(0) <= t.getWidth() + 1 && t.getLineCount() == 1);
+                assertTrue(at + " ist gekürzt", t.getLayout() != null && t.getLayout().getLineWidth(0) <= t.getWidth() + 1 && (t.getLineCount() == 1 || where.equals("App")));
             }
             if (v instanceof ImageView) assertTrue(at + " ist verschwunden", v.getWidth() > 0 && v.getHeight() > 0);
             if (v instanceof ViewGroup) check((ViewGroup) v, where);
@@ -187,6 +187,47 @@ public class RenderTest {
     @Config(sdk = 34, qualifiers = "de-w392dp-h850dp-night-xxhdpi")
     public void nachts() throws Exception {
         save(draw(RuntimeEnvironment.getApplication(), 2, sommer(), new io.github.hiaselabs.wetter.Config(), 360, 176, null), "nacht-automatisch");
+    }
+
+    /** Fünf Tage, in denen jedes Modell etwas anderes sagt. */
+    static String antwort() throws Exception {
+        java.time.LocalDate d = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        org.json.JSONObject h = new org.json.JSONObject(), t = new org.json.JSONObject();
+        org.json.JSONArray time = new org.json.JSONArray(), days = new org.json.JSONArray(), up = new org.json.JSONArray(), down = new org.json.JSONArray();
+        for (int i = 0; i < 120; i++) time.put(d.atStartOfDay().plusHours(i).toString());
+        for (int i = 0; i < 5; i++) { days.put(d.plusDays(i).toString()); up.put(d.plusDays(i) + "T08:03"); down.put(d.plusDays(i) + "T16:27"); }
+        h.put("time", time);
+        t.put("time", days).put("sunrise_best_match", up).put("sunset_best_match", down);
+        int m = 0;
+        for (Source s : Source.ALL) {
+            if (s.id.equals(Source.MIX)) continue;
+            org.json.JSONArray temp = new org.json.JSONArray(), code = new org.json.JSONArray(), mm = new org.json.JSONArray(), sun = new org.json.JSONArray(), hi = new org.json.JSONArray(), lo = new org.json.JSONArray();
+            for (int i = 0; i < 120; i++) {
+                boolean wet = i / 24 == 1 + m % 2 && i % 24 > 11;
+                temp.put(-10 + m); code.put(wet ? 61 : m % 4); mm.put(wet ? 1 : 0); sun.put(i % 24 > 8 && i % 24 < 17 ? 300 : 0);
+            }
+            for (int i = 0; i < 5; i++) { hi.put(-10 + m + i); lo.put(-14 + m); }
+            h.put("temperature_2m_" + s.id, temp).put("weather_code_" + s.id, code).put("precipitation_" + s.id, mm).put("global_tilted_irradiance_" + s.id, sun);
+            t.put("temperature_2m_max_" + s.id, hi).put("temperature_2m_min_" + s.id, lo);
+            m++;
+        }
+        return new org.json.JSONObject().put("utc_offset_seconds", 0).put("hourly", h).put("daily", t).toString();
+    }
+
+    @Test
+    public void vergleichInDerApp() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        io.github.hiaselabs.wetter.Config.savePlace(ctx, 48.14, 11.58, "München");
+        ctx.getSharedPreferences("weather", 0).edit().putString("a", antwort()).putLong("at", System.currentTimeMillis()).commit();
+        ctx.getSharedPreferences("config", 0).edit().putBoolean("astro", true).putBoolean("autoPlace", false).commit();
+        Activity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        ViewGroup page = (ViewGroup) ((ViewGroup) ((ViewGroup) a.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0);
+        check(page, "App");
+        Bitmap b = Bitmap.createBitmap(page.getWidth(), page.getHeight(), Bitmap.Config.ARGB_8888);
+        Canvas k = new Canvas(b);
+        k.drawColor(a.getColor(R.color.page));
+        page.draw(k);
+        save(Bitmap.createScaledBitmap(b, b.getWidth() / 2, b.getHeight() / 2, true), "app-vergleich");
     }
 
     @Test
