@@ -1,0 +1,17 @@
+Lücken global_tilted_irradiance_meteofrance_seamless: 10 von 120
+Lücken precipitation_probability_meteofrance_seamless: 120 von 120
+Lücken uv_index_icon_seamless: 120 von 120
+Lücken uv_index_meteofrance_seamless: 120 von 120
+Lücken temperature_2m_meteofrance_seamless: 10 von 120
+Lücken uv_index_ecmwf_ifs: 120 von 120
+Lücken weather_code_meteofrance_seamless: 10 von 120
+Lücken global_tilted_irradiance_ukmo_seamless: 70 von 120
+Lücken uv_index_ukmo_seamless: 120 von 120
+Lücken precipitation_meteofrance_seamless: 10 von 120
+Mittelwert: jetzt 8° part | 2026-12-29 8/5 part Regen ab -1 UV 1.3 8.6 kWh 8:03-16:27 | 2026-12-30 8/3 cloud Regen ab -1 UV 1.4 9.9 kWh 8:03-16:28 | 2026-12-31 6/2 rain Regen ab 6 UV 0.5 1.9 kWh 8:03-16:29
+ICON: jetzt 8° part | 2026-12-29 8/5 cloud Regen ab -1 UV 1.3 6.0 kWh 8:03-16:27 | 2026-12-30 9/3 cloud Regen ab -1 UV 1.4 7.9 kWh 8:03-16:28 | 2026-12-31 7/2 rain Regen ab 6 UV 0.5 1.7 kWh 8:03-16:29
+IFS: jetzt 8° cloud | 2026-12-29 8/5 part Regen ab -1 UV 1.3 9.0 kWh 8:03-16:27 | 2026-12-30 8/3 cloud Regen ab -1 UV 1.4 11.0 kWh 8:03-16:28 | 2026-12-31 5/2 rain Regen ab 6 UV 0.5 1.7 kWh 8:03-16:29
+GFS: jetzt 8° sun | 2026-12-29 8/6 part Regen ab -1 UV 1.3 12.5 kWh 8:03-16:27 | 2026-12-30 8/4 cloud Regen ab -1 UV 1.4 10.9 kWh 8:03-16:28 | 2026-12-31 5/2 rain Regen ab 6 UV 0.5 2.1 kWh 8:03-16:29
+ARPEGE/AROME: jetzt 8° cloud | 2026-12-29 8/5 part Regen ab -1 UV 1.3 7.5 kWh 8:03-16:27 | 2026-12-30 9/3 cloud Regen ab -1 UV 1.4 9.5 kWh 8:03-16:28 | 2026-12-31 7/1 rain Regen ab 6 UV 0.5 2.0 kWh 8:03-16:29
+UKMO: jetzt 8° cloud | 2026-12-29 8/6 cloud Regen ab -1 UV 1.3 8.1 kWh 8:03-16:27 | 2026-12-30 8/4 cloud Regen ab -1 UV 1.4 10.4 kWh 8:03-16:28 | 2026-12-31 6/2 rain Regen ab 7 UV 0.5 1.8 kWh 8:03-16:29
+Mond abnehmend, 63 %, Antwort 26 KB
