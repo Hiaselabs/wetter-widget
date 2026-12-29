@@ -246,5 +246,8 @@ public class ForecastTest {
         assertTrue(Updater.fits("ohne Angabe", alt));
         assertTrue(Updater.fits(null, alt));
         assertTrue(Updater.fits(satz + neu, ""));
+        // Der Release-Text allein darf nie zum Löschen raten, erst die geprüfte Datei
+        assertFalse(Updater.hint("1.2").contains("deinstallieren"));
+        assertTrue(Updater.conflict("1.2").contains("deinstallieren"));
     }
 }
