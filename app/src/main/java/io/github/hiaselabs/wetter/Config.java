@@ -13,6 +13,12 @@ final class Config {
     boolean umbrella = true, glasses = true, car = true, kwh = true, low = true, details = true, refresh = true;
     /** Updates direkt in der App einspielen statt über den Browser. */
     boolean install = false;
+    /** Zeile mit Sonnenaufgang, Sonnenuntergang und Mond. */
+    boolean astro = false;
+    /** Wettermodell, siehe Source. */
+    String source = Source.MIX;
+    /** Was ein Tippen aufs Widget öffnet, siehe Link. */
+    int open = Link.WETTER_COM;
     /** Minuten zwischen zwei automatischen Abrufen, 0 = nie. */
     int every = 60;
     int rainPct = 50, uvMin = 6, carMin = 10, tilt = 30, azimuth = 0, look = AUTO;
@@ -39,6 +45,9 @@ final class Config {
         c.refresh = p.getBoolean("refresh", c.refresh);
         c.every = p.getInt("every", c.every);
         c.install = p.getBoolean("install", c.install);
+        c.astro = p.getBoolean("astro", c.astro);
+        c.source = Source.known(p.getString("source", c.source));
+        c.open = p.getInt("open", c.open);
         c.rainPct = p.getInt("rainPct", c.rainPct);
         c.uvMin = p.getInt("uvMin", c.uvMin);
         c.carMin = p.getInt("carMin", c.carMin);
@@ -58,7 +67,8 @@ final class Config {
         prefs(ctx).edit()
                 .putBoolean("umbrella", umbrella).putBoolean("glasses", glasses).putBoolean("car", car)
                 .putBoolean("kwh", kwh).putBoolean("low", low).putBoolean("details", details)
-                .putBoolean("refresh", refresh).putBoolean("install", install).putInt("every", every)
+                .putBoolean("refresh", refresh).putBoolean("install", install)
+                .putBoolean("astro", astro).putString("source", source).putInt("open", open).putInt("every", every)
                 .putInt("rainPct", rainPct).putInt("uvMin", uvMin).putInt("carMin", carMin)
                 .putInt("tilt", tilt).putInt("azimuth", azimuth).putInt("look", look).putFloat("kwp", kwp)
                 .putBoolean("autoPlace", autoPlace).apply();

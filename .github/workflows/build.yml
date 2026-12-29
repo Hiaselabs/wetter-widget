@@ -50,7 +50,7 @@ jobs:
         if: always() && hashFiles('app/build/bilder/*.png') != ''
         with:
           name: bilder
-          path: app/build/bilder/*.png
+          path: app/build/bilder/*
           retention-days: 3
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

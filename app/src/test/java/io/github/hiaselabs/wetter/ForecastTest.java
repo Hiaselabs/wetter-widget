@@ -141,6 +141,87 @@ public class ForecastTest {
         assertTrue(Weather.isStale(13 * h, 360));
     }
 
+    /** Verteilt einen Wert auf die fünf Modelle. */
+    void models(String key, int hour, double... v) throws Exception {
+        int n = 0;
+        for (Source s : Source.ALL) {
+            if (s.id.equals(Source.MIX)) continue;
+            String name = key + "_" + s.id;
+            if (!h.has(name)) h.put(name, new JSONArray(h.getJSONArray(key).toString()));
+            h.getJSONArray(name).put(hour, v[n++]);
+        }
+    }
+
+    @Test
+    public void mittelwertUndEinzelnesModell() throws Exception {
+        JSONObject d = root.getJSONObject("daily");
+        double[] hi = {4, 5, 6, 7, 8};
+        int n = 0;
+        for (Source s : Source.ALL) if (!s.id.equals(Source.MIX)) d.put("temperature_2m_max_" + s.id, new JSONArray(d.getJSONArray("temperature_2m_max").toString()).put(1, hi[n++]));
+        assertEquals(6, parse(0, 8).days.get(1).hi);
+        c.source = "gfs_seamless";
+        assertEquals(6, parse(0, 8).days.get(1).hi);
+        c.source = "icon_seamless";
+        assertEquals(4, parse(0, 8).days.get(1).hi);
+    }
+
+    @Test
+    public void regenBrauchtEinigkeitDerModelle() throws Exception {
+        models("precipitation", 16, 1, 1, 1, 0, 0);
+        set("precipitation_probability", 16, 60);
+        models("weather_code", 16, 61, 61, 73, 3, 3);
+        assertEquals(15, parse(0, 8).days.get(0).rainFrom); // (60 + 60) / 2
+        models("precipitation", 16, 1, 0, 0, 0, 0);
+        assertEquals(-1, parse(0, 8).days.get(0).rainFrom); // (60 + 20) / 2
+        c.source = "icon_seamless";
+        assertEquals(15, parse(0, 8).days.get(0).rainFrom);
+        c.source = "ukmo_seamless";
+        assertEquals(-1, parse(0, 8).days.get(0).rainFrom);
+    }
+
+    @Test
+    public void wetterlageAusMehrerenModellen() {
+        assertEquals(1, Forecast.code(new double[]{0, 1, 2, 1, 0}));
+        assertEquals(61, Forecast.code(new double[]{61, 63, 3, 3}));
+        assertEquals(45, Forecast.code(new double[]{45, 45, 3}));
+        assertEquals(3, Forecast.code(new double[]{61, 3, 3, 3, 3}));
+        assertEquals(73, Forecast.wetCode(new double[]{61, 73, 71, 3}));
+    }
+
+    @Test
+    public void sonnenzeiten() throws Exception {
+        JSONArray up = new JSONArray(), down = new JSONArray();
+        for (int i = 0; i < 5; i++) { up.put(D.plusDays(i) + "T05:14"); down.put(D.plusDays(i) + "T21:10"); }
+        root.getJSONObject("daily").put("sunrise_best_match", up).put("sunset_best_match", down);
+        assertEquals("5:14", parse(0, 8).days.get(0).sunrise);
+        assertEquals("21:10", parse(0, 8).days.get(0).sunset);
+    }
+
+    @Test
+    public void mondBeiBekanntenFinsternissen() {
+        long sun = java.time.Instant.parse("2026-08-12T17:37:00Z").toEpochMilli(), moon = java.time.Instant.parse("2026-08-28T04:18:00Z").toEpochMilli();
+        double a = Moon.angle(sun);
+        assertTrue("Neumond " + a, a < 1 || a > 359);
+        assertEquals(180, Moon.angle(moon), 1);
+        assertEquals("Vollmond", Moon.name(Moon.angle(moon)));
+        assertEquals("Neumond", Moon.name(a));
+        assertTrue(Moon.name(60).startsWith("zunehmend"));
+        assertTrue(Moon.name(300).startsWith("abnehmend"));
+        assertEquals(2, Moon.phase(90));
+        assertEquals(6, Moon.phase(270));
+        assertEquals(50, Moon.lit(90));
+    }
+
+    @Test
+    public void linkZumOrt() {
+        c.placeName = "Haag an der Donau";
+        assertEquals("https://www.wetter.com/suche/?q=Haag+an+der+Donau", Link.url(c, Link.WETTER_COM));
+        assertNull(Link.url(c, Link.APP));
+        assertNull("ohne Ort lieber die App", Link.url(c, Link.YR));
+        c.hasPlace = true; c.lat = 48.14f; c.lon = 11.58f;
+        assertEquals("https://www.yr.no/en/forecast/daily-table/48.14,11.58", Link.url(c, Link.YR));
+    }
+
     @Test
     public void adresseIstGerundet() throws Exception {
         c.lat = Config.round(48.51234); c.lon = Config.round(11.98765);

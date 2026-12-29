@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -91,7 +92,10 @@ public abstract class Widgets extends AppWidgetProvider {
         Config c = Config.load(ctx);
         Forecast f = Weather.cached(ctx, c);
         String stale = Weather.stale(ctx, c);
-        PendingIntent open = PendingIntent.getActivity(ctx, 0, new Intent(ctx, MainActivity.class),
+        String url = f == null ? null : Link.url(c, c.open);
+        Intent target = url == null ? new Intent(ctx, MainActivity.class)
+                : new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent open = PendingIntent.getActivity(ctx, url == null ? 0 : 2, target,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         for (int style = 0; style < ALL.length; style++) {
             for (int id : m.getAppWidgetIds(new ComponentName(ctx, ALL[style]))) {

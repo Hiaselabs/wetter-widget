@@ -77,11 +77,19 @@ final class Render {
             show(rv, R.id.top, false);
             show(rv, R.id.hline, false);
             show(rv, R.id.days, false);
+            show(rv, R.id.sky, false);
             show(rv, R.id.empty, true);
             rv.setTextViewText(R.id.empty, c.hasPlace ? "Wetter wird geladen, tippen zum Öffnen" : "Tippen und Ort festlegen");
             return rv;
         }
         show(rv, R.id.empty, false);
+        // Sonne und Mond nur, wenn für das Wetter genug Höhe bleibt
+        boolean astro = c.astro && !f.days.get(0).sunrise.isEmpty() && heightDp - 22 >= (style == DAYS ? SMALL.height(font(ctx)) + 6 : 54);
+        show(rv, R.id.sky, astro);
+        if (astro) {
+            sky(ctx, rv, f, c, p, widthDp);
+            heightDp -= 22;
+        }
         boolean bar = style != DAYS, days = style == DAYS || style == BOTH && heightDp >= 118;
         show(rv, R.id.top, bar);
         show(rv, R.id.days, days);
@@ -118,6 +126,32 @@ final class Render {
             rv.addView(start ? R.id.corner_start : R.id.corner_end, r);
         }
         return rv;
+    }
+
+    private static void sky(Context ctx, RemoteViews rv, Forecast f, Config c, Paint p, int widthDp) {
+        Forecast.Day d = f.days.get(0);
+        String moon = Moon.name(f.moon);
+        float room = widthDp - 44 - 3 * 20 - 2 * 14, base = Math.min(14, 13 * font(ctx));
+        float text = Math.min(base, room / em(d.sunrise + d.sunset + moon));
+        if (text < 11) {
+            moon = Moon.lit(f.moon) + " %";
+            text = Math.min(base, room / em(d.sunrise + d.sunset + moon));
+        }
+        rv.setTextViewText(R.id.t_rise, d.sunrise);
+        rv.setTextViewText(R.id.t_set, d.sunset);
+        rv.setTextViewText(R.id.t_moon, moon);
+        rv.setImageViewResource(R.id.moon, moon(Moon.phase(f.moon), c.lat < 0));
+        for (int id : new int[]{R.id.t_rise, R.id.t_set, R.id.t_moon}) {
+            size(rv, id, text);
+            p.text(rv, id, p.soft);
+        }
+    }
+
+    /** Auf der Südhalbkugel steht der Mond andersherum. */
+    private static int moon(int phase, boolean south) {
+        int[] ids = {R.drawable.ic_moon_0, R.drawable.ic_moon_1, R.drawable.ic_moon_2, R.drawable.ic_moon_3,
+                R.drawable.ic_moon_4, R.drawable.ic_moon_5, R.drawable.ic_moon_6, R.drawable.ic_moon_7};
+        return ids[south ? (8 - phase) % 8 : phase];
     }
 
     private static RemoteViews bar(Context ctx, Forecast f, Config c, Paint p, int widthDp, int heightDp, String stale) {

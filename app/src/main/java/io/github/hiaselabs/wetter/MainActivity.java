@@ -22,7 +22,9 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
@@ -46,6 +48,7 @@ public final class MainActivity extends Activity {
     private LinearLayout page;
     private final FrameLayout[] previews = new FrameLayout[3];
     private TextView status, placeText, updateText, versionText, autoText;
+    private LinearLayout compare;
     private Button updateButton;
     private Switch always, battery, install;
     private LinearLayout updateBox;
@@ -206,6 +209,12 @@ public final class MainActivity extends Activity {
         search.setOnEditorActionListener((v, a, e) -> { search(v.getText().toString().trim()); return true; });
         s.addView(search);
 
+        s = section("Prognosen im Vergleich");
+        s.addView(text("Wetterdienste rechnen verschieden. Tippe eine Prognose an, dann nutzt sie auch das Widget.", 14, R.color.soft, false));
+        compare = column();
+        s.addView(compare, margin(6, 6));
+        s.addView(button("Bei Wetter.com nachschauen", v -> open(Link.url(Config.load(this), Link.WETTER_COM))), margin(6, 2));
+
         s = section("Aktualisieren");
         String[] names = {"alle 30 Minuten", "jede Stunde", "alle 2 Stunden", "alle 3 Stunden", "alle 6 Stunden", "nur per Knopf"};
         int[] minutes = {30, 60, 120, 180, 360, 0};
@@ -224,6 +233,10 @@ public final class MainActivity extends Activity {
         toggle(s, "kWh neben dem Auto", c.kwh, on -> { c.kwh = on; save(); });
         toggle(s, "Tiefsttemperatur", c.low, on -> { c.low = on; save(); });
         toggle(s, "Regenzeit und UV-Zahl in der Leiste", c.details, on -> { c.details = on; save(); });
+
+        toggle(s, "Sonnenaufgang, Sonnenuntergang und Mond", c.astro, on -> { c.astro = on; save(); });
+        s.addView(text("Ist ein Widget sehr flach, fehlt dafür der Platz. Zieh es dann etwas höher.", 14, R.color.soft, false), margin(0, 4));
+        choice(s, "Tippen öffnet", Link.NAMES, Math.max(0, Math.min(c.open, Link.NAMES.length - 1)), i -> { c.open = i; save(); });
 
         s = section("Ab wann");
         slider(s, "Regenschirm ab Regenrisiko", 20, 90, 5, c.rainPct, v -> v + " %", v -> c.rainPct = v, false);
@@ -256,7 +269,7 @@ public final class MainActivity extends Activity {
         });
         s.addView(text("Aus: Der Knopf lädt die APK im Browser von GitHub.", 14, R.color.soft, false), margin(2, 2));
 
-        TextView credit = text("Quelle: Open-Meteo.com (CC BY 4.0), in Deutschland mit dem Wettermodell ICON des Deutschen Wetterdienstes. Alle Werte sind berechnet, nicht gemessen. Übertragen wird nur der auf etwa 1 km gerundete Ort.", 13, R.color.soft, false);
+        TextView credit = text("Quelle: Open-Meteo.com (CC BY 4.0) mit den Modellen der genannten Wetterdienste. Alle Werte sind berechnet, nicht gemessen. An Open-Meteo geht nur der auf etwa 1 km gerundete Ort. Tippst du aufs Widget, bekommt die geöffnete Seite deinen Ort.", 13, R.color.soft, false);
         credit.setOnClickListener(v -> open("https://open-meteo.com/"));
         page.addView(credit, margin(20, 0));
         versionText = text("Version " + updater.version(), 13, R.color.soft, false);
@@ -275,8 +288,60 @@ public final class MainActivity extends Activity {
         if (f == null) f = Forecast.sample(LocalDate.now(), c.kwp);
         int w = Math.round(getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density) - 56;
         for (int i = 0; i < 3; i++) {
+            int high = HEIGHTS[i] + (c.astro ? 22 : 0);
+            previews[i].getLayoutParams().height = dp(high);
+            previews[i].requestLayout();
             previews[i].removeAllViews();
-            previews[i].addView(Render.build(this, i, f, c, w, HEIGHTS[i], Weather.stale(this, c), false).apply(this, previews[i]));
+            previews[i].addView(Render.build(this, i, f, c, w, high, Weather.stale(this, c), false).apply(this, previews[i]));
+        }
+        showCompare();
+    }
+
+    /** Je Modell eine Zeile mit den drei Tagen; der Punkt zeigt, was das Widget nutzt. */
+    private void showCompare() {
+        compare.removeAllViews();
+        for (Source src : Source.ALL) {
+            Forecast f = Weather.cached(this, c, src.id);
+            boolean mine = src.id.equals(c.source);
+            LinearLayout box = column();
+            box.setPadding(0, dp(10), 0, dp(10));
+            LinearLayout head = new LinearLayout(this);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            RadioButton dot = new RadioButton(this);
+            dot.setChecked(mine);
+            dot.setClickable(false);
+            dot.setFocusable(false);
+            head.addView(dot);
+            head.addView(text(src.name, 16, R.color.ink, true));
+            TextView from = text(src.from, 14, R.color.soft, false);
+            from.setPadding(dp(8), 0, 0, 0);
+            head.addView(from, new LinearLayout.LayoutParams(0, -2, 1));
+            box.addView(head);
+            LinearLayout row = new LinearLayout(this);
+            row.setPadding(dp(8), dp(4), 0, 0);
+            StringBuilder say = new StringBuilder(src.name + ", " + src.from);
+            String[] names = {"Heute", "Morgen", "Übermorgen"};
+            for (int i = 0; f != null && i < f.days.size(); i++) {
+                Forecast.Day d = f.days.get(i);
+                LinearLayout cell = column();
+                cell.addView(text(names[i], 13, R.color.soft, false));
+                LinearLayout v = new LinearLayout(this);
+                v.setGravity(Gravity.CENTER_VERTICAL);
+                ImageView icon = new ImageView(this);
+                icon.setImageResource(Render.drawable(d.icon));
+                v.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
+                TextView t = text(d.hi + "°/" + d.lo + "°", 15, R.color.ink, false);
+                t.setPadding(dp(4), 0, 0, 0);
+                v.addView(t);
+                cell.addView(v);
+                row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1));
+                say.append(". ").append(names[i]).append(" ").append(d.hi).append(" bis ").append(d.lo).append(" Grad").append(d.rainFrom >= 0 ? ", Regen" : "");
+            }
+            if (f == null) row.addView(text("Noch keine Daten", 14, R.color.soft, false));
+            box.addView(row);
+            box.setContentDescription(say + (mine ? ". Ausgewählt" : ""));
+            box.setOnClickListener(v -> { c.source = src.id; save(); });
+            compare.addView(box);
         }
     }
 

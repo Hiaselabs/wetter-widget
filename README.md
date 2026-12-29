@@ -36,9 +36,19 @@ Alle Schwellen und jedes Symbol lassen sich in der App ändern oder ausschalten,
 
 Der Solarstrom ist eine Schätzung: Einstrahlung auf die Dachfläche × Anlagengröße × 0,8 für Verluste. Schatten kennt sie nicht.
 
+## Prognosen, Sonne und Mond
+
+Die App zeigt fünf Wettermodelle nebeneinander (Deutscher Wetterdienst, Europäisches Wetterzentrum, USA, Frankreich, Großbritannien) und deren Mittelwert. Was du antippst, nutzt auch das Widget. Voreingestellt ist der Mittelwert.
+
+Auf Wunsch steht unten eine Zeile mit Sonnenaufgang, Sonnenuntergang und Mondphase:
+
+<img src="https://raw.githubusercontent.com/Hiaselabs/wetter-widget/vorschau/drei-tage-mond.png" width="360">
+
+Ein Tippen aufs Widget öffnet Wetter.com am eigenen Ort, wahlweise yr.no oder die App.
+
 ## Standort und Daten
 
-Das Wetter kommt von [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), für Deutschland aus den Modellen des Deutschen Wetterdienstes. Die Werte sind berechnet, nicht gemessen, und können deshalb um ein, zwei Grad von anderen Wetter-Apps abweichen. Übertragen wird nur der auf etwa 1 km gerundete Ort. Es gibt kein Konto und keine Statistik.
+Das Wetter kommt von [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Die Werte sind berechnet, nicht gemessen, und können deshalb um ein, zwei Grad von anderen Wetter-Apps abweichen. Übertragen wird nur der auf etwa 1 km gerundete Ort. Es gibt kein Konto und keine Statistik.
 
 Mit „Immer zulassen“ wandert das Widget unterwegs mit. Sonst gilt der Ort vom letzten Öffnen der App, oder ein fest gewählter.
 

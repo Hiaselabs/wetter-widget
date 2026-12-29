@@ -137,6 +137,17 @@ public class RenderTest {
             save(draw(ctx, s, Forecast.sample(D, 6), c, 360, H[s], "14:30"), FILES[s] + "-veraltet");
             draw(ctx, s, sommer(), c, 360, H[s], null, true);
         }
+        c.astro = true;
+        for (int s = 0; s < 3; s++) save(draw(ctx, s, Forecast.sample(D, 6), c, 360, H[s] + 22, null), FILES[s] + "-mond");
+        save(draw(ctx, 0, Forecast.sample(D, 6), c, 307, 154, null), "eng-mond");
+        c.look = io.github.hiaselabs.wetter.Config.DARK;
+        for (int k = 0; k < 8; k++) {
+            Forecast f = Forecast.sample(D, 6);
+            f.moon = k * 45;
+            save(draw(ctx, 1, f, c, 360, 98, null), "mond-" + k);
+        }
+        c.look = 0;
+        c.astro = false;
         save(draw(ctx, 0, Forecast.sample(D, 6), c, 360, 62, null), "drei-tage-niedrig");
         save(draw(ctx, 2, sommer(), c, 360, 130, null), "leiste-und-tage-niedrig");
         save(draw(ctx, 0, Forecast.sample(D, 6), c, 307, 69, null), "eng-niedrig");
@@ -165,6 +176,8 @@ public class RenderTest {
         for (int s = 0; s < 3; s++) for (Forecast f : all) for (int w : new int[]{290, 307, 330, 360, 420, 600}) for (int h : heights[s])
             for (String stale : new String[]{null, "14:30"}) for (boolean knopf : new boolean[]{true, false}) {
                 c.refresh = knopf;
+                c.astro = !knopf || w % 2 == 1;
+                f.moon = w == 330 ? 180 : 200;
                 draw(ctx, s, f, c, w, h, stale);
             }
         for (int s = 0; s < 3; s++) draw(ctx, s, null, c, 330, 76, null);

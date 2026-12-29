@@ -11,4 +11,6 @@
     <string name="glasses">Hoher UV-Index</string>
     <string name="car">Auto laden lohnt sich</string>
     <string name="refresh">Wetter aktualisieren</string>
+    <string name="sunrise">Sonnenaufgang</string>
+    <string name="sunset">Sonnenuntergang</string>
 </resources>

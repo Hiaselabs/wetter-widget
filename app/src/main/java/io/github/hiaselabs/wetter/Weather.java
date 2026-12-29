@@ -40,12 +40,14 @@ final class Weather {
     static long fetchedAt(Context c) { return cache(c).getLong("at", 0); }
 
     /** Wertet die gemerkte Antwort aus; null, wenn es keine für heute gibt. */
-    static Forecast cached(Context ctx, Config c) {
+    static Forecast cached(Context ctx, Config c) { return cached(ctx, c, c.source); }
+
+    static Forecast cached(Context ctx, Config c, String source) {
         SharedPreferences p = cache(ctx);
         String a = p.getString("a", null);
         if (a == null) return null;
         try {
-            return Forecast.parse(a, p.getString("b", null), System.currentTimeMillis(), c);
+            return Forecast.parse(a, p.getString("b", null), System.currentTimeMillis(), c, source);
         } catch (Exception e) {
             return null;
         }
@@ -111,8 +113,8 @@ final class Weather {
     static String url(Config c, int azimuth, boolean all) {
         return String.format(Locale.US, "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f", c.lat, c.lon)
                 + "&hourly=" + (all ? "temperature_2m,weather_code,is_day,precipitation,precipitation_probability,uv_index," : "") + "global_tilted_irradiance"
-                + (all ? "&daily=temperature_2m_max,temperature_2m_min" : "")
-                + "&tilt=" + c.tilt + "&azimuth=" + azimuth + "&timezone=auto&forecast_days=5";
+                + (all ? "&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset" : "")
+                + "&tilt=" + c.tilt + "&azimuth=" + azimuth + "&timezone=auto&forecast_days=5&models=" + Source.query();
     }
 
     // ---------------------------------------------------------------- Standort
@@ -185,7 +187,7 @@ final class Weather {
         HttpError(int code) { this.code = code; }
     }
 
-    private static String get(String url) throws Exception {
+    static String get(String url) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         try {
             c.setConnectTimeout(10000);
